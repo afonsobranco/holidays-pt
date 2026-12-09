@@ -26,6 +26,7 @@
       --text: #1f1411; --muted: #5f4d46; --faint: #8d7a72;
       --accent: #e07a5f; --accent-strong: #b0472c; --accent-ink: #2a0f07; --accent-soft: rgba(224, 122, 95, 0.14);
       --ok: #157347; --ok-soft: rgba(21, 115, 71, 0.12); --ok-fill: #2f9e6a; --ok-ink: #ffffff;
+      --sug: #5fb4ea; --sug-soft: rgba(95, 180, 234, 0.2);
       --warn: #a15c07; --warn-soft: rgba(217, 140, 6, 0.16); --warn-fill: #f0b54a; --warn-ink: #3a2400;
       --danger: #b91c1c; --danger-soft: rgba(220, 38, 38, 0.09);
       --sel: #2563eb;
@@ -41,7 +42,7 @@
         --bg: #16110f; --surface: #201916; --surface-2: #2a211d; --border: #3a2e29; --border-strong: #4d3e37;
         --text: #f3e9e4; --muted: #c4b2aa; --faint: #8f7d75;
         --accent: #f0937a; --accent-strong: #f7b4a2; --accent-ink: #2a0f07; --accent-soft: rgba(240, 147, 122, 0.16);
-        --ok: #4ade80; --ok-soft: rgba(74, 222, 128, 0.13); --ok-fill: #34a46e; --ok-ink: #04170c;
+        --ok: #4ade80; --ok-soft: rgba(74, 222, 128, 0.13); --ok-fill: #34a46e; --ok-ink: #04170c; --sug: #8fd3fb; --sug-soft: rgba(143, 211, 251, 0.18);
         --warn: #fbbf24; --warn-soft: rgba(251, 191, 36, 0.14); --warn-fill: #e2a63a; --warn-ink: #241500;
         --danger: #f87171; --danger-soft: rgba(248, 113, 113, 0.12);
         --sel: #7aa2ff;
@@ -53,7 +54,7 @@
       --bg: #16110f; --surface: #201916; --surface-2: #2a211d; --border: #3a2e29; --border-strong: #4d3e37;
       --text: #f3e9e4; --muted: #c4b2aa; --faint: #8f7d75;
       --accent: #f0937a; --accent-strong: #f7b4a2; --accent-ink: #2a0f07; --accent-soft: rgba(240, 147, 122, 0.16);
-      --ok: #4ade80; --ok-soft: rgba(74, 222, 128, 0.13); --ok-fill: #34a46e; --ok-ink: #04170c;
+      --ok: #4ade80; --ok-soft: rgba(74, 222, 128, 0.13); --ok-fill: #34a46e; --ok-ink: #04170c; --sug: #8fd3fb; --sug-soft: rgba(143, 211, 251, 0.18);
       --warn: #fbbf24; --warn-soft: rgba(251, 191, 36, 0.14); --warn-fill: #e2a63a; --warn-ink: #241500;
       --danger: #f87171; --danger-soft: rgba(248, 113, 113, 0.12);
       --sel: #7aa2ff;
@@ -165,7 +166,7 @@
     .lg-leave { background: var(--ok-fill); }
     .lg-plan { background: var(--warn-fill); }
     .lg-opt { border: 1.5px dashed var(--accent); }
-    .lg-sug { border: 2px dotted var(--ok); }
+    .lg-sug { border: 2px solid var(--sug); background: var(--sug-soft); }
     .lg-we { background: var(--surface-2); border: 1px solid var(--border); }
 
     .months { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
@@ -184,7 +185,7 @@
     .d.leave { background: var(--ok-fill); color: var(--ok-ink); font-weight: 700; }
     .d.plan { background: var(--warn-fill); color: var(--warn-ink); font-weight: 700; }
     .d.half { background-image: linear-gradient(135deg, transparent 50%, var(--surface) 50%); }
-    .d.sug { box-shadow: inset 0 0 0 2px var(--ok); }
+    .d.sug { box-shadow: inset 0 0 0 2px var(--sug); background-color: var(--sug-soft); }
     .d.today { outline: 2px solid var(--text); outline-offset: -1px; }
     .d.past { opacity: .55; }
 
@@ -199,6 +200,7 @@
     .bgrid button.d.hol { background: var(--accent); }
     .bgrid button.d.leave { background: var(--ok-fill); }
     .bgrid button.d.plan { background: var(--warn-fill); }
+    .bgrid button.d.sug { background: var(--sug-soft); }
     .bgrid button.d.half { background-image: linear-gradient(135deg, transparent 50%, color-mix(in srgb, var(--surface) 85%, transparent) 50%); }
     .bgrid button.d .tag { font-size: 9.5px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; opacity: .85; }
     .bgrid button.d.sel { outline: 3px solid var(--sel); outline-offset: -3px; }
