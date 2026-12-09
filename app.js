@@ -1,0 +1,630 @@
+import * as C from './core.js';
+import * as G from './gcal.js';
+
+/* ---------- Storage (keys prefixed: the origin is shared with the hub and other tools) ---------- */
+const K = { data: 'holidays-pt-data', theme: 'holidays-pt-theme', ui: 'holidays-pt-ui', cal: 'holidays-pt-cal', calConnecting: 'holidays-pt-cal-connecting', backup: 'holidays-pt-backup' };
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } },
+  del(k) { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } },
+};
+const loadJSON = (k, fb) => { try { const v = JSON.parse(store.get(k)); return v ?? fb; } catch (e) { return fb; } };
+
+let data = C.normData(loadJSON(K.data, null));
+const today = () => C.todayISO();
+const thisYear = () => +today().slice(0, 4);
+let ui = { tab: 'calendar', view: 'year', year: thisYear(), month: +today().slice(5, 7), n: 5, setupDone: false, ...loadJSON(K.ui, {}) };
+if (ui.year < 2000 || ui.year > 2100) ui.year = thisYear();
+let sel = null; // { a, b } selected days in the month view
+let calState = { status: 'off', msg: '', lastSyncAt: 0, hash: '', ...loadJSON(K.cal, {}) };
+
+const TS = () => window.TunaSync && window.TunaSync.register ? window.TunaSync : null;
+let saveWarned = false;
+function save(notify = true) {
+  if (!store.set(K.data, JSON.stringify(data)) && !saveWarned) { saveWarned = true; toast("Couldn't save on this device (storage full or blocked). Export a backup."); }
+  if (notify) { TS()?.changed('holidays-pt'); scheduleCal(); }
+}
+const saveUI = () => store.set(K.ui, JSON.stringify({ view: ui.view, year: ui.year, month: ui.month, n: ui.n, setupDone: ui.setupDone }));
+const saveCal = () => store.set(K.cal, JSON.stringify({ lastSyncAt: calState.lastSyncAt, hash: calState.hash }));
+
+/* ---------- Helpers ---------- */
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const icon = (id) => `<svg class="i" aria-hidden="true"><use href="#i-${id}"/></svg>`;
+const cal = () => C.makeCalendar(data.settings, data.leave);
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: name });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+function ago(ms) {
+  const m = Math.round((Date.now() - ms) / 60000);
+  if (m < 1) return 'just now'; if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60); if (h < 24) return `${h} h ago`;
+  const d = Math.round(h / 24); return d === 1 ? 'yesterday' : `${d} days ago`;
+}
+
+/* ---------- Toast + undo ---------- */
+let toastTimer;
+function toast(msg, undo) {
+  const el = $('#toast'), btn = $('#toast-btn');
+  const host = [...document.querySelectorAll('dialog[open]')].pop();
+  if (host && el.parentNode !== host) host.appendChild(el); else if (!host && el.parentNode !== document.body) document.body.appendChild(el);
+  $('#toast-text').textContent = msg;
+  btn.hidden = !undo;
+  btn.onclick = undo ? () => { el.hidden = true; undo(); } : null;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, undo ? 6500 : 3200);
+}
+/* Every change goes through commit(): snapshot, change, save, render, and offer Undo. */
+function commit(msg, fn) {
+  const snap = JSON.stringify(data);
+  fn();
+  data = C.normData(data);
+  save(); render();
+  if (msg) toast(msg, () => { data = C.normData(JSON.parse(snap)); save(); render(); toast('Undone'); });
+}
+
+/* ---------- Confirm ---------- */
+function confirmBox(title, text, yes, { danger = false, check = '' } = {}) {
+  return new Promise((resolve) => {
+    const d = $('#confirm-dlg');
+    $('#cf-title').textContent = title; $('#cf-text').textContent = text; $('#cf-yes').textContent = yes;
+    $('#cf-yes').className = 'btn ' + (danger ? 'danger' : 'primary');
+    $('#cf-check-row').hidden = !check; $('#cf-check-text').textContent = check; $('#cf-check').checked = false;
+    const done = (v) => { d.close(); $('#cf-yes').onclick = $('#cf-no').onclick = null; d.onclose = null; resolve(v); };
+    $('#cf-yes').onclick = () => done({ ok: true, checked: $('#cf-check').checked });
+    $('#cf-no').onclick = () => done(false);
+    d.onclose = () => resolve(false);
+    d.showModal();
+  });
+}
+$$('dialog').forEach((d) => d.addEventListener('click', (e) => { if (e.target === d || e.target.closest('[data-close]')) d.close(); }));
+
+/* ---------- Theme ---------- */
+const mq = matchMedia('(prefers-color-scheme: dark)');
+const effectiveTheme = () => document.documentElement.dataset.theme || (mq.matches ? 'dark' : 'light');
+function paintThemeBtn() {
+  const dark = effectiveTheme() === 'dark', b = $('#theme-btn');
+  b.innerHTML = icon(dark ? 'sun' : 'moon');
+  b.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+  b.title = b.getAttribute('aria-label');
+}
+$('#theme-btn').addEventListener('click', () => {
+  const next = effectiveTheme() === 'dark' ? 'light' : 'dark';
+  if ((next === 'dark') === mq.matches) { delete document.documentElement.dataset.theme; store.del(K.theme); }
+  else { document.documentElement.dataset.theme = next; store.set(K.theme, next); }
+  paintThemeBtn();
+});
+mq.addEventListener?.('change', paintThemeBtn);
+
+/* ---------- Tabs ---------- */
+const TABS = ['calendar', 'ideas', 'leave', 'settings'];
+function setTab(tab, fromHash) {
+  ui.tab = TABS.includes(tab) ? tab : 'calendar';
+  for (const t of TABS) $(`#view-${t}`).hidden = t !== ui.tab;
+  $$('[data-tab]').forEach((b) => { if (b.dataset.tab === ui.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  $('#yearbar').hidden = ui.tab === 'settings';
+  if (ui.tab !== 'calendar') setSel(null);
+  if (!fromHash) history.replaceState(null, '', ui.tab === 'calendar' ? location.pathname + location.search : '#' + ui.tab);
+  window.scrollTo(0, 0);
+}
+$$('[data-tab]').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
+addEventListener('hashchange', () => setTab(location.hash.slice(1), true));
+
+/* ---------- Year bar ---------- */
+function setYear(y) { ui.year = Math.max(2000, Math.min(2100, y)); setSel(null); saveUI(); render(); }
+$('#yr-prev').addEventListener('click', () => setYear(ui.year - 1));
+$('#yr-next').addEventListener('click', () => setYear(ui.year + 1));
+$('#yr-today').addEventListener('click', () => { ui.month = +today().slice(5, 7); setYear(thisYear()); });
+function renderYearbar() {
+  $('#yr-label').textContent = ui.year;
+  $('#yr-today').hidden = ui.year === thisYear();
+  const st = C.yearStats(data, ui.year, today());
+  $('#yr-left').innerHTML = `<b class="${st.remaining < 0 ? 'neg' : ''}">${C.fmtNum(st.remaining)} of ${C.fmtNum(st.total)}</b>leave days left${st.planned ? ` · ${C.fmtNum(st.planned)} planned` : ''}`;
+  const mun = data.settings.municipality;
+  $('#brand-sub').textContent = `Portugal${mun ? ' · ' + mun : ''}`;
+}
+
+/* ---------- Calendar ---------- */
+function dayInfo(d, c, sug) {
+  const hols = c.holidays(d);
+  const off = hols.filter((h) => h.off), opt = hols.filter((h) => !h.off);
+  const l = data.leave[d];
+  const free = c.isFreeDay(d);
+  const cls = [];
+  let tag = '';
+  if (C.isWeekend(d)) cls.push('we');
+  if (off.length) { cls.push('hol'); tag = 'Hol'; }
+  else if (opt.length) cls.push('opt');
+  if (l && !free) { cls.push(l.s === 'planned' ? 'plan' : 'leave'); tag = l.h ? '½' : l.s === 'planned' ? 'Plan' : 'Off'; if (l.h) cls.push('half'); }
+  if (sug && sug.has(d) && !l) cls.push('sug');
+  if (d === today()) cls.push('today');
+  const parts = [C.fmtDay(d)];
+  for (const h of off) parts.push(`${h.name} (holiday)`);
+  for (const h of opt) parts.push(`${h.name} (optional, not a day off)`);
+  if (l && !free) parts.push(l.s === 'planned' ? 'planned leave' : 'leave booked', ...(l.h ? [l.h === 'am' ? 'morning only' : 'afternoon only'] : []));
+  if (sug && sug.has(d) && !l) parts.push('good day to bridge');
+  return { cls, tag, label: parts.join(', ') };
+}
+
+function suggestionDays() {
+  const s = new Set();
+  for (const b of C.bestBridges(ui.year, data.settings, data.leave, { today: today(), limit: 8 })) b.leaveDays.forEach((d) => s.add(d));
+  return s;
+}
+
+function renderCalendar() {
+  $$('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === ui.view)));
+  $('#year-view').hidden = ui.view !== 'year';
+  $('#month-view').hidden = ui.view !== 'month';
+  $('#cal-tip').textContent = ui.view === 'year' ? 'Tap a month, then tap days to book leave.' : 'Tap a day, or two days for a range.';
+  $('#setup-banner').hidden = !!(data.settings.municipality || data.settings.customMunicipal || ui.setupDone);
+  const c = cal(), sug = suggestionDays(), t = today();
+  if (ui.view === 'year') {
+    let html = '';
+    for (let m = 1; m <= 12; m++) {
+      const n = daysWithLeave(ui.year, m, c);
+      html += `<div class="card mini"><button type="button" class="mini-h" data-month="${m}" aria-label="${C.MONTHS[m - 1]} ${ui.year}${n ? `, ${C.fmtNum(n)} leave days` : ''}: open">${C.MONTHS[m - 1]}${n ? `<small>${C.fmtNum(n)} off</small>` : ''}</button><div class="mgrid" aria-hidden="true">`;
+      html += ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((w) => `<span class="wd">${w}</span>`).join('');
+      const first = C.iso(ui.year, m, 1), lead = (C.dow(first) + 6) % 7;
+      html += '<span></span>'.repeat(lead);
+      for (let day = 1; day <= C.daysInMonth(ui.year, m); day++) {
+        const d = C.iso(ui.year, m, day), info = dayInfo(d, c, sug);
+        if (d < t && !info.cls.includes('hol') && !info.cls.includes('leave') && !info.cls.includes('plan')) info.cls.push('past');
+        html += `<span class="d ${info.cls.join(' ')}">${day}</span>`;
+      }
+      html += '</div></div>';
+    }
+    $('#year-view').innerHTML = html;
+  } else renderMonth(c, sug);
+}
+function daysWithLeave(y, m, c) {
+  let n = 0;
+  for (const d of Object.keys(data.leave)) if (+d.slice(0, 4) === y && +d.slice(5, 7) === m) n += c.leaveCost(d);
+  return n;
+}
+function renderMonth(c, sug) {
+  const y = ui.year, m = ui.month;
+  let html = `<div class="month-h"><button type="button" class="icon-btn sm plain" data-mnav="-1" aria-label="Previous month">${icon('left')}</button><h2>${C.MONTHS[m - 1]} ${y}</h2><button type="button" class="icon-btn sm plain" data-mnav="1" aria-label="Next month">${icon('right')}</button></div>`;
+  html += `<div class="bgrid">` + ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((w) => `<span class="wd" aria-hidden="true">${w}</span>`).join('');
+  const first = C.iso(y, m, 1), lead = (C.dow(first) + 6) % 7;
+  html += '<span class="blank"></span>'.repeat(lead);
+  const lo = sel ? (sel.a < sel.b ? sel.a : sel.b) : null, hi = sel ? (sel.a < sel.b ? sel.b : sel.a) : null;
+  for (let day = 1; day <= C.daysInMonth(y, m); day++) {
+    const d = C.iso(y, m, day), info = dayInfo(d, c, sug);
+    const isSel = sel && d >= lo && d <= hi;
+    if (isSel) info.cls.push('sel');
+    html += `<button type="button" class="d ${info.cls.join(' ')}" data-d="${d}" aria-pressed="${!!isSel}" aria-label="${esc(info.label)}"><span>${day}</span>${info.tag ? `<span class="tag" aria-hidden="true">${info.tag}</span>` : ''}</button>`;
+  }
+  html += '</div>';
+  // What's in this month
+  const items = [];
+  for (const h of C.holidaysFor(y, data.settings)) if (+h.date.slice(5, 7) === m) items.push({ d: h.date, html: `<span class="nm">${esc(h.name)}${h.kind === 'municipal' || h.kind === 'carnival' || h.kind === 'regional' ? ` <span class="pill ${h.off ? 'hol' : 'opt'}">${h.kind === 'carnival' ? (h.off ? 'Day off' : 'Optional') : h.kind === 'municipal' ? 'Municipal' : 'Regional'}</span>` : ''}<small>${esc(h.pt)}${C.isWeekend(h.date) ? ' · on a weekend' : ''}</small></span>` });
+  for (const b of C.leaveBlocks(data, { year: y })) if (+b.start.slice(5, 7) === m || +b.end.slice(5, 7) === m) items.push({ d: b.start, html: `<span class="nm">${esc(C.leaveTitle(b))} <span class="pill ${b.status === 'planned' ? 'planned' : b.end < today() ? 'taken' : 'booked'}">${C.plural(b.cost, 'day')}</span><small>${esc(C.fmtRange(b.start, b.end))}</small></span>` });
+  items.sort((a, b) => (a.d < b.d ? -1 : 1));
+  html += items.length ? `<ul class="day-list">${items.map((i) => `<li><span class="dt">${esc(C.fmtDay(i.d))}</span>${i.html}</li>`).join('')}</ul>` : `<p class="hint" style="margin:12px 4px 0">No holidays or leave this month.</p>`;
+  $('#month-view').innerHTML = html;
+}
+$('#year-view').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-month]'); if (!b) return;
+  ui.month = +b.dataset.month; ui.view = 'month'; saveUI(); renderCalendar(); $('#month-view').scrollIntoView({ block: 'nearest' });
+});
+$$('[data-view]').forEach((b) => b.addEventListener('click', () => { ui.view = b.dataset.view; if (ui.view === 'year') setSel(null); saveUI(); renderCalendar(); }));
+$('#month-view').addEventListener('click', (e) => {
+  const nav = e.target.closest('[data-mnav]');
+  if (nav) {
+    let m = ui.month + +nav.dataset.mnav, y = ui.year;
+    if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; }
+    ui.month = m; if (y !== ui.year) { ui.year = y; saveUI(); render(); } else { saveUI(); renderCalendar(); }
+    return;
+  }
+  const b = e.target.closest('[data-d]'); if (!b) return;
+  const d = b.dataset.d;
+  if (!sel) sel = { a: d, b: d };
+  else if (sel.a === sel.b) sel = d === sel.a ? null : { a: sel.a, b: d };
+  else sel = { a: d, b: d };
+  setSel(sel);
+  const again = $(`#month-view [data-d="${d}"]`); again && again.focus();
+});
+
+/* ---------- Selection + action bar ---------- */
+function setSel(s) {
+  sel = s;
+  if (ui.tab === 'calendar' && ui.view === 'month') renderCalendar();
+  renderActbar();
+}
+function renderActbar() {
+  const bar = $('#actbar');
+  if (!sel) { bar.hidden = true; document.body.classList.remove('has-actbar'); return; }
+  const lo = sel.a < sel.b ? sel.a : sel.b, hi = sel.a < sel.b ? sel.b : sel.a;
+  const work = C.workdaysBetween(lo, hi, data.settings, data.leave);
+  const existing = [...C.eachDay(lo, hi)].filter((d) => data.leave[d]);
+  const c = cal();
+  $('#act-title').textContent = C.fmtRange(lo, hi);
+  let sub;
+  if (!work.length) {
+    const h = [...C.eachDay(lo, hi)].flatMap((d) => c.holidays(d).filter((x) => x.off).map((x) => x.name));
+    sub = h.length ? `${h[0]}: no leave needed` : 'Weekend: no leave needed';
+  } else {
+    const booked = existing.filter((d) => !c.isFreeDay(d));
+    sub = `${C.plural(work.length, 'leave day')}${booked.length ? ` · ${booked.length} already booked or planned` : ''}`;
+    const st = C.yearStats(data, +lo.slice(0, 4), today());
+    const newDays = work.filter((d) => !data.leave[d] || data.leave[d].h).length;
+    if (newDays && st.remaining - newDays < 0) sub += ` · over your allowance`;
+  }
+  $('#act-sub').textContent = sub;
+  let btns = '';
+  if (work.length) {
+    btns += `<button type="button" class="btn ok small" data-act="booked">${icon('check')}Book</button><button type="button" class="btn small" data-act="planned">Plan</button>`;
+    if (data.settings.halfDays && work.length === 1) btns += `<button type="button" class="btn small" data-act="am" aria-label="Half day, morning">½ AM</button><button type="button" class="btn small" data-act="pm" aria-label="Half day, afternoon">½ PM</button>`;
+  }
+  if (existing.length) btns += `<button type="button" class="btn small danger" data-act="remove">${icon('trash')}Remove</button>`;
+  $('#act-btns').innerHTML = btns;
+  bar.hidden = false; document.body.classList.add('has-actbar');
+}
+$('#act-close').addEventListener('click', () => setSel(null));
+$('#act-btns').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act]'); if (!b || !sel) return;
+  const lo = sel.a < sel.b ? sel.a : sel.b, hi = sel.a < sel.b ? sel.b : sel.a;
+  const act = b.dataset.act;
+  const work = C.workdaysBetween(lo, hi, data.settings, data.leave);
+  const range = C.fmtRange(lo, hi);
+  if (act === 'remove') {
+    const n = [...C.eachDay(lo, hi)].filter((d) => data.leave[d]).length;
+    commit(`Removed ${C.plural(n, 'day')} · ${range}`, () => { for (const d of C.eachDay(lo, hi)) delete data.leave[d]; });
+  } else if (act === 'am' || act === 'pm') {
+    commit(`Half day (${act === 'am' ? 'morning' : 'afternoon'}) · ${C.fmtDay(work[0])}`, () => { data.leave[work[0]] = { s: (data.leave[work[0]] || {}).s || 'booked', h: act }; });
+  } else {
+    commit(`${act === 'planned' ? 'Planned' : 'Booked'} ${C.plural(work.length, 'leave day')} · ${range}`, () => { for (const d of work) data.leave[d] = { s: act }; });
+    const st = C.yearStats(data, +lo.slice(0, 4), today());
+    if (st.remainingIfPlanned < 0) setTimeout(() => toast(`Heads up: that's ${C.fmtNum(-st.remainingIfPlanned)} more than your allowance for ${lo.slice(0, 4)}`), 1800);
+  }
+  setSel(null);
+});
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && sel && !document.querySelector('dialog[open]')) setSel(null); });
+
+/* ---------- Long weekends ---------- */
+function ideaRow(b, c) {
+  const names = [...new Set(b.holidays.map((h) => h.name))].slice(0, 2).join(', ');
+  return `<li><div class="idea">
+    <div class="ratio" aria-hidden="true"><b>${b.length}</b><span>for ${C.fmtNum(b.cost)}</span></div>
+    <div class="idea-main"><b>Take ${esc(C.fmtLeaveDays(b.leaveDays, c.isFreeDay))}</b><span>${b.length} days off: ${esc(C.fmtRange(b.start, b.end))}</span>${names ? `<span>${esc(names)}</span>` : ''}</div>
+    <div class="idea-acts"><button type="button" class="btn small" data-plan="${b.leaveDays.join(',')}" aria-label="Plan ${esc(C.fmtLeaveDays(b.leaveDays, c.isFreeDay))} as leave">Plan</button><button type="button" class="btn small ghost" data-show="${b.start}|${b.end}" aria-label="Show ${esc(C.fmtRange(b.start, b.end))} on the calendar">Show</button></div>
+  </div></li>`;
+}
+function renderIdeas() {
+  const c = cal(), t = today();
+  const past = ui.year < thisYear();
+  const best = past ? [] : C.bestBridges(ui.year, data.settings, data.leave, { today: t, limit: 12 });
+  $('#ideas-count').textContent = best.length ? C.plural(best.length, "idea") : '';
+  $('#ideas-intro').textContent = past ? `${ui.year} is over. Pick this year or next with the arrows above.`
+    : `Leave days that join a holiday to a weekend, best value first. Counts weekends, holidays${data.settings.municipality && data.settings.municipalOff ? ` (including ${data.settings.municipality}'s)` : ''} and the leave you've already booked or planned${ui.year === thisYear() ? '; past days are skipped' : ''}.`;
+  $('#ideas-list').innerHTML = best.length ? best.map((b) => ideaRow(b, c)).join('') : (past ? '' : '<li class="hint" style="padding:8px 0">No bridges left this year with up to 4 leave days.</li>');
+  const n = Math.max(1, Math.min(60, +ui.n || 5));
+  $('#n-days').value = n;
+  const longest = past ? [] : C.longestBreaks(ui.year, n, data.settings, data.leave, { today: t, limit: 3 });
+  $('#longest-list').innerHTML = longest.length ? longest.map((b) => ideaRow(b, c)).join('') : '<li class="hint" style="padding:8px 0">Nothing found for that many days.</li>';
+}
+$('#n-days').addEventListener('input', (e) => { const v = Math.floor(+e.target.value); if (v >= 1 && v <= 60) { ui.n = v; saveUI(); renderIdeas(); } });
+$('#view-ideas').addEventListener('click', (e) => {
+  const p = e.target.closest('[data-plan]');
+  if (p) {
+    const days = p.dataset.plan.split(',');
+    commit(`Planned ${C.plural(days.length, 'leave day')} · ${C.fmtLeaveDays(days, cal().isFreeDay)}`, () => { for (const d of days) if (!data.leave[d]) data.leave[d] = { s: 'planned' }; });
+    return;
+  }
+  const s = e.target.closest('[data-show]');
+  if (s) {
+    const [a, b] = s.dataset.show.split('|');
+    ui.year = +a.slice(0, 4); ui.month = +a.slice(5, 7); ui.view = 'month'; saveUI();
+    setTab('calendar'); render();
+    sel = { a, b }; setSel(sel);
+  }
+});
+
+/* ---------- Leave ---------- */
+function renderLeave() {
+  const st = C.yearStats(data, ui.year, today());
+  $('#kpis').innerHTML = `
+    <div class="kpi main"><div class="lbl">Left</div><div class="val${st.remaining < 0 ? ' neg' : ''}">${C.fmtNum(st.remaining)}</div><div class="sub">of ${C.fmtNum(st.total)}${st.carry ? ` (incl. ${C.fmtNum(st.carry)} carried)` : ''}</div></div>
+    <div class="kpi"><div class="lbl">Taken</div><div class="val">${C.fmtNum(st.taken)}</div><div class="sub">days used so far</div></div>
+    <div class="kpi"><div class="lbl">Booked</div><div class="val">${C.fmtNum(st.booked)}</div><div class="sub">coming up</div></div>
+    <div class="kpi"><div class="lbl">Planned</div><div class="val">${C.fmtNum(st.planned)}</div><div class="sub">${st.planned ? `${C.fmtNum(st.remainingIfPlanned)} left after` : 'tentative'}</div></div>`;
+  $('#allow-year').textContent = ui.year;
+  const yr = data.years[ui.year] || {};
+  if (document.activeElement !== $('#y-allow')) { $('#y-allow').value = yr.allowance ?? ''; $('#y-allow').placeholder = data.settings.allowance; }
+  if (document.activeElement !== $('#y-carry')) { $('#y-carry').value = yr.carry ?? ''; $('#y-carry').placeholder = '0'; }
+  const tot = Math.max(st.total, st.used + st.planned, 1), w = (v) => `${Math.max(0, (v / tot) * 100).toFixed(2)}%`;
+  $('#leave-bar').innerHTML = `<span class="t" style="width:${w(st.taken)}"></span><span class="b" style="width:${w(st.booked)}"></span><span class="p" style="width:${w(st.planned)}"></span>`;
+
+  const blocks = C.leaveBlocks(data, { year: ui.year });
+  $('#blocks-count').textContent = blocks.length ? C.plural(st.used + st.planned, 'day') : '';
+  $('#blocks').innerHTML = blocks.length ? blocks.map((b) => {
+    const { d, m } = C.parseISO(b.start);
+    const status = b.status === 'planned' ? 'planned' : b.end < today() ? 'taken' : 'booked';
+    return `<li class="row"><div class="dt"><b>${d}</b><span>${C.MON3[m - 1]}</span></div>
+      <div class="row-main"><span class="nm">${esc(C.fmtRange(b.start, b.end))}</span><span class="meta"><span class="pill ${status}">${status[0].toUpperCase() + status.slice(1)}</span> ${b.cost ? C.plural(b.cost, 'leave day') : 'no leave used'}${b.half ? ` · ${b.half === 'am' ? 'morning' : 'afternoon'}` : ''}</span></div>
+      <div class="row-acts">
+        <button type="button" class="icon-btn sm plain" data-swap="${b.days.join(',')}" aria-label="${b.status === 'planned' ? 'Mark as booked' : 'Mark as planned'}: ${esc(C.fmtRange(b.start, b.end))}" title="${b.status === 'planned' ? 'Mark as booked' : 'Mark as planned'}">${icon(b.status === 'planned' ? 'check' : 'swap')}</button>
+        <button type="button" class="icon-btn sm plain" data-del="${b.days.join(',')}" aria-label="Remove ${esc(C.fmtRange(b.start, b.end))}" title="Remove">${icon('trash')}</button>
+      </div></li>`;
+  }).join('') : `<li class="hint" style="padding:6px 0 2px">No leave in ${ui.year} yet. Book days in the Calendar, or plan one of the long-weekend ideas.</li>`;
+
+  $('#hol-list').innerHTML = C.holidaysFor(ui.year, data.settings).map((h) => {
+    const { d, m } = C.parseISO(h.date);
+    const pill = h.kind === 'national' ? '' : `<span class="pill ${h.off ? 'hol' : 'opt'}">${h.kind === 'carnival' ? (h.off ? 'Day off' : 'Optional') : h.kind === 'municipal' ? (h.off ? 'Municipal' : 'Municipal, not off') : 'Regional'}</span> `;
+    return `<li class="row"><div class="dt"><b>${d}</b><span>${C.MON3[m - 1]}</span></div><div class="row-main"><span class="nm">${esc(h.name)}</span><span class="meta">${pill}${C.WD3[C.dow(h.date)]}${C.isWeekend(h.date) ? ' · weekend' : ''} · ${esc(h.pt)}</span></div></li>`;
+  }).join('');
+}
+function yearField(key, el) {
+  el.addEventListener('change', () => {
+    const v = el.value.trim();
+    commit(`${key === 'allowance' ? 'Allowance' : 'Carried-over days'} for ${ui.year} saved`, () => {
+      const y = data.years[ui.year] = { ...(data.years[ui.year] || {}) };
+      if (v === '' || !Number.isFinite(+v)) delete y[key]; else y[key] = Math.round(+v * 2) / 2;
+    });
+  });
+}
+yearField('allowance', $('#y-allow'));
+yearField('carry', $('#y-carry'));
+$('#blocks').addEventListener('click', (e) => {
+  const s = e.target.closest('[data-swap]'), d = e.target.closest('[data-del]');
+  if (s) {
+    const days = s.dataset.swap.split(','); const to = data.leave[days[0]].s === 'planned' ? 'booked' : 'planned';
+    commit(`Marked as ${to}`, () => { for (const x of days) data.leave[x] = { ...data.leave[x], s: to }; });
+  } else if (d) {
+    const days = d.dataset.del.split(',');
+    commit(`Removed ${C.fmtRange(days[0], days[days.length - 1])}`, () => { for (const x of days) delete data.leave[x]; });
+  }
+});
+$('#ics-btn').addEventListener('click', () => {
+  download(`holidays-${ui.year}.ics`, C.buildICS(data, { years: [ui.year], holidays: true }), 'text/calendar');
+  toast(`Calendar file for ${ui.year} downloaded`);
+});
+
+/* ---------- Settings ---------- */
+$('#mun-list').innerHTML = C.ALL_MUNICIPALITY_NAMES.map((n) => `<option value="${esc(n)}"></option>`).join('');
+$('#s-custom-d').innerHTML = '<option value="">Usual date</option>' + Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('');
+$('#s-custom-m').innerHTML = '<option value="">Month</option>' + C.MONTHS.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('');
+const matchMun = (v) => { const s = v.trim().toLowerCase(); return C.ALL_MUNICIPALITY_NAMES.find((n) => n.toLowerCase() === s) || null; };
+
+function renderSettings() {
+  const s = data.settings;
+  if (document.activeElement !== $('#s-mun')) $('#s-mun').value = s.municipality;
+  const mun = C.findMunicipality(s.municipality);
+  let info = '';
+  if (s.customMunicipal) { const dt = C.ruleDate(s.customMunicipal, ui.year); info = `Custom date: ${C.ruleLabel(s.customMunicipal)}${dt ? ` · ${ui.year}: ${C.fmtDay(dt)}` : ''}`; }
+  else if (mun) { const dt = C.ruleDate(mun.rule, ui.year); info = `${mun.title} · ${C.ruleLabel(mun.rule)} · ${ui.year}: ${C.fmtDay(dt)}`; }
+  else if (s.municipality) info = `No confirmed date for ${s.municipality}: set it below.`;
+  else info = 'Adds your municipal holiday to the calendar.';
+  $('#s-mun-info').textContent = info;
+  $('#s-custom-d').value = s.customMunicipal ? s.customMunicipal.d : '';
+  $('#s-custom-m').value = s.customMunicipal ? s.customMunicipal.m : '';
+  $('#s-region').value = s.region;
+  $('#s-mun-off').checked = s.municipalOff;
+  $('#s-carn').checked = s.carnivalOff;
+  $('#s-half').checked = s.halfDays;
+  if (document.activeElement !== $('#s-allow')) $('#s-allow').value = s.allowance;
+  renderGcal();
+  renderDrive();
+}
+function setMunicipality(v, input) {
+  const name = v.trim() ? matchMun(v) : '';
+  if (name === null) { toast('Pick a municipality from the list'); input.value = data.settings.municipality; return false; }
+  if (name === data.settings.municipality) return true;
+  commit(name ? `Municipality: ${name}` : 'Municipality cleared', () => { data.settings.municipality = name; data.settings.customMunicipal = null; });
+  return true;
+}
+$('#s-mun').addEventListener('change', (e) => setMunicipality(e.target.value, e.target));
+function setCustom() {
+  const d = +$('#s-custom-d').value, m = +$('#s-custom-m').value;
+  if (!d && !m) { if (data.settings.customMunicipal) commit('Back to the usual municipal date', () => { data.settings.customMunicipal = null; }); return; }
+  if (!d || !m) return; // wait for both
+  if (d > C.daysInMonth(2028, m)) { toast("That date doesn't exist"); return; }
+  commit(`Municipal holiday set to ${d} ${C.MONTHS[m - 1]}`, () => { data.settings.customMunicipal = { m, d }; });
+}
+$('#s-custom-d').addEventListener('change', setCustom);
+$('#s-custom-m').addEventListener('change', setCustom);
+$('#s-region').addEventListener('change', (e) => commit(`Region: ${C.REGIONS[e.target.value]}`, () => { data.settings.region = e.target.value; }));
+$('#s-mun-off').addEventListener('change', (e) => commit(e.target.checked ? 'Municipal holiday counts as a day off' : "Municipal holiday isn't a day off", () => { data.settings.municipalOff = e.target.checked; }));
+$('#s-carn').addEventListener('change', (e) => commit(e.target.checked ? 'Carnival counts as a day off' : "Carnival isn't a day off", () => { data.settings.carnivalOff = e.target.checked; }));
+$('#s-half').addEventListener('change', (e) => commit(null, () => { data.settings.halfDays = e.target.checked; }));
+$('#s-allow').addEventListener('change', (e) => {
+  const v = +e.target.value;
+  if (!Number.isFinite(v) || v < 0 || v > 99) { e.target.value = data.settings.allowance; return; }
+  commit(`Default allowance: ${C.fmtNum(v)} days`, () => { data.settings.allowance = Math.round(v * 2) / 2; });
+});
+$('#setup-save').addEventListener('click', () => { if (setMunicipality($('#setup-mun').value, $('#setup-mun'))) { ui.setupDone = true; saveUI(); render(); } });
+$('#setup-mun').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#setup-save').click(); });
+$('#setup-skip').addEventListener('click', () => { ui.setupDone = true; saveUI(); render(); });
+
+/* Backup */
+$('#export-json').addEventListener('click', () => {
+  download(`holidays-pt-backup-${today()}.json`, C.backupJSON(data), 'application/json');
+  store.set(K.backup, String(Date.now()));
+  toast('Backup downloaded');
+});
+$('#import-json').addEventListener('click', () => $('#import-file').click());
+$('#import-file').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try {
+    const next = C.parseBackup(await f.text());
+    const r = await confirmBox('Replace with this backup?', `The backup has ${C.summarize(next)}. It replaces what's in the app now (you can undo right after).`, 'Replace');
+    if (r && r.ok) commit('Backup imported', () => { data = next; });
+  } catch (err) { toast(err.message); }
+});
+$('#wipe').addEventListener('click', async () => {
+  const r = await confirmBox('Delete everything?', 'Removes your leave, allowance and settings from this device. If Drive sync is on, the Drive copy is updated too. Export a backup first if unsure.', 'Delete everything', { danger: true });
+  if (r && r.ok) commit('Everything deleted', () => { const keep = data.settings.gcal; data = C.emptyData(); data.settings.gcal = keep; });
+});
+$('#info-btn').addEventListener('click', () => $('#info-dlg').showModal());
+$('#info-btn2').addEventListener('click', () => $('#info-dlg').showModal());
+$('#drive-btn').addEventListener('click', () => { if (TS()) TS().open('holidays-pt'); else toast("Sync couldn't load (offline?). Try again later."); });
+
+function renderDrive() {
+  const t = $('#drive-btn-text');
+  if (!TS()) { t.textContent = 'Sync unavailable (offline)'; return; }
+  const s = TS().status('holidays-pt');
+  const map = { unconfigured: "Sync isn't set up yet", off: 'Connect Google Drive', connecting: 'Connecting…', syncing: 'Syncing…', pending: 'Saving…', offline: 'Offline: will sync later', paused: 'Resume sync', conflict: 'Choose which version to keep', error: 'Sync error: details' };
+  t.textContent = map[s.state] || (s.connected ? `Synced${s.lastSyncAt ? ' ' + ago(s.lastSyncAt) : ''} · settings` : 'Connect Google Drive');
+}
+
+/* ---------- Google Calendar ---------- */
+const CAL_SCOPE = 'https://www.googleapis.com/auth/calendar.app.created';
+let calTimer = null, calRunning = null, calAgain = false;
+const calYears = () => {
+  const ys = new Set([thisYear(), thisYear() + 1]);
+  for (const d of Object.keys(data.leave)) ys.add(+d.slice(0, 4));
+  return [...ys].sort();
+};
+const calHash = () => JSON.stringify([data.leave, data.settings.municipality, data.settings.customMunicipal, data.settings.municipalOff, data.settings.carnivalOff, data.settings.region, data.settings.gcal.holidays, thisYear()]);
+function setCal(status, msg = '') { calState.status = status; calState.msg = msg; renderGcal(); }
+
+function scheduleCal(delay = 1500) {
+  if (!data.settings.gcal.on) return;
+  clearTimeout(calTimer);
+  calTimer = setTimeout(() => syncCal(), delay);
+}
+async function syncCal({ force = false } = {}) {
+  if (!data.settings.gcal.on || !TS()) return;
+  if (calRunning) { calAgain = true; return calRunning; }
+  calRunning = (async () => {
+    try {
+      do {
+        calAgain = false;
+        if (!navigator.onLine) { setCal('offline'); return; }
+        const token = await TS().getAccessToken([CAL_SCOPE], { interactive: false });
+        if (!token) { setCal('paused'); return; }
+        const h = calHash();
+        if (!force && h === calState.hash && Date.now() - calState.lastSyncAt < 6 * 3600e3) { setCal('ok'); return; }
+        setCal('syncing');
+        const r = await G.syncCalendar({ fetch: (...a) => fetch(...a), token, data, years: calYears(), holidayYears: [thisYear(), thisYear() + 1], holidays: data.settings.gcal.holidays, calendarId: data.settings.gcal.calendarId });
+        if (r.calendarId !== data.settings.gcal.calendarId) { data.settings.gcal.calendarId = r.calendarId; save(true); }
+        calState.hash = h; calState.lastSyncAt = Date.now(); saveCal();
+        setCal('ok', r.created + r.updated + r.deleted ? `${r.created} added, ${r.updated} updated, ${r.deleted} removed` : '');
+        force = false;
+      } while (calAgain);
+    } catch (e) {
+      if (e.kind === 'auth') setCal('paused');
+      else if (e.kind === 'offline') setCal('offline');
+      else setCal('error', e.message || 'Something went wrong');
+    } finally { calRunning = null; }
+  })();
+  return calRunning;
+}
+
+async function connectCalendar() {
+  const ts = TS(); if (!ts) return;
+  setCal('syncing', 'Connecting…');
+  store.set(K.calConnecting, String(Date.now())); // survives the redirect on iPhone/iPad
+  let token = null;
+  try { token = await ts.getAccessToken([CAL_SCOPE], { interactive: true }); }
+  catch (e) { store.del(K.calConnecting); setCal('off', e.message); return; }
+  store.del(K.calConnecting);
+  if (!token) { setCal('off'); return; }
+  finishConnect();
+}
+function finishConnect() {
+  store.del(K.calConnecting);
+  if (!data.settings.gcal.on) commit('Google Calendar connected', () => { data.settings.gcal.on = true; });
+  syncCal({ force: true });
+}
+/* After a redirect sign-in (iPhone/iPad), the module stores the token while starting up; finish here. */
+function checkPendingConnect() {
+  const ts = TS(); const at = +store.get(K.calConnecting) || 0;
+  if (!ts || !at) return;
+  if (Date.now() - at > 15 * 60e3) { store.del(K.calConnecting); return; }
+  if (ts.hasScopes([CAL_SCOPE], 'holidays-pt')) finishConnect();
+}
+async function disconnectCalendar() {
+  const r = await confirmBox('Disconnect Google Calendar?', 'The app stops updating your calendar.', 'Disconnect', { check: 'Also delete the “Férias & Pontes” calendar from Google Calendar' });
+  if (!r || !r.ok) return;
+  if (r.checked && data.settings.gcal.calendarId) {
+    const token = TS() && await TS().getAccessToken([CAL_SCOPE], { interactive: false });
+    if (!token) { toast('Resume the calendar connection first, then delete'); return; }
+    try { await G.makeClient((...a) => fetch(...a), token).deleteCalendar(data.settings.gcal.calendarId); }
+    catch (e) { toast("Couldn't delete the calendar: " + e.message); return; }
+  }
+  commit('Google Calendar disconnected', () => { data.settings.gcal.on = false; if (r.checked) data.settings.gcal.calendarId = ''; });
+  calState.hash = ''; saveCal(); setCal('off');
+}
+
+function renderGcal() {
+  const g = data.settings.gcal, ts = TS();
+  $('#gcal-hol').checked = g.holidays;
+  const line = $('#gcal-status'); let tone = '', text = '', btns = '';
+  if (!ts) { text = "Google sign-in couldn't load (offline?). Use the .ics export meanwhile."; }
+  else if (!ts.isConfigured()) { text = "Google sync isn't set up yet. Use the .ics export meanwhile."; btns = `<button type="button" class="btn primary" disabled>Connect Google Calendar</button>`; }
+  else if (!g.on) {
+    text = calState.status === 'syncing' ? 'Connecting…' : calState.msg ? `Not connected: ${calState.msg}` : 'Not connected';
+    btns = `<button type="button" class="btn primary" data-gcal="connect"${navigator.onLine ? '' : ' disabled'}>${icon('cal')}Connect Google Calendar</button>`;
+  } else {
+    const s = calState.status;
+    if (s === 'syncing') { tone = 'ok'; text = calState.msg || 'Updating your calendar…'; }
+    else if (s === 'paused') { tone = 'warn'; text = 'Google access expired. Tap Resume to update the calendar.'; btns += `<button type="button" class="btn primary" data-gcal="resume">Resume</button>`; }
+    else if (s === 'offline') { tone = 'warn'; text = "Offline: the calendar updates when you're back online."; }
+    else if (s === 'error') { tone = 'err'; text = `Couldn't update: ${calState.msg}`; btns += `<button type="button" class="btn primary" data-gcal="sync">Try again</button>`; }
+    else { tone = 'ok'; text = `“${G.CAL_NAME}” is up to date${calState.lastSyncAt ? ` · ${ago(calState.lastSyncAt)}` : ''}${calState.msg ? ` (${calState.msg})` : ''}`; }
+    if (s !== 'error' && s !== 'paused') btns += `<button type="button" class="btn" data-gcal="sync"${navigator.onLine && s !== 'syncing' ? '' : ' disabled'}>Update now</button>`;
+    btns += `<button type="button" class="btn" data-gcal="disconnect">Disconnect</button>`;
+  }
+  line.className = 'status-line ' + tone;
+  $('#gcal-status-text').textContent = text;
+  $('#gcal-actions').innerHTML = btns;
+}
+$('#gcal-actions').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-gcal]'); if (!b) return;
+  const a = b.dataset.gcal;
+  if (a === 'connect' || a === 'resume') connectCalendar();
+  else if (a === 'sync') syncCal({ force: true });
+  else if (a === 'disconnect') disconnectCalendar();
+});
+$('#gcal-hol').addEventListener('change', (e) => commit(e.target.checked ? 'Holidays will be added to the calendar' : 'Holidays will be left out of the calendar', () => { data.settings.gcal.holidays = e.target.checked; }));
+
+/* ---------- Render ---------- */
+function render() {
+  renderYearbar();
+  renderCalendar();
+  renderIdeas();
+  renderLeave();
+  renderSettings();
+  renderActbar();
+}
+
+/* ---------- Drive sync (Tuna Sync) ---------- */
+function registerSync() {
+  const ts = TS(); if (!ts) return;
+  ts.register({
+    app: 'holidays-pt', title: 'Holidays & Long Weekends', schemaVersion: 1,
+    exportData: async () => JSON.parse(JSON.stringify(data)),
+    importData: async (d) => { data = d ? C.normData(d) : C.emptyData(); save(false); render(); scheduleCal(500); },
+    clearData: async () => { data = C.emptyData(); save(false); render(); },
+    isEmpty: (d) => !d || (!Object.keys(d.leave || {}).length && !(d.settings && d.settings.municipality) && !Object.keys(d.years || {}).length),
+    summarize: (d) => C.summarize(C.normData(d)),
+  });
+  ts.on(() => { renderDrive(); checkPendingConnect(); if (data.settings.gcal.on && calState.status === 'paused' && ts.hasScopes([CAL_SCOPE], 'holidays-pt')) syncCal(); }, 'holidays-pt');
+  ts.ready().then(() => { renderGcal(); renderDrive(); checkPendingConnect(); if (data.settings.gcal.on) syncCal(); });
+}
+
+/* ---------- Start ---------- */
+paintThemeBtn();
+setTab(location.hash.slice(1) || 'calendar', true);
+render();
+registerSync();
+addEventListener('online', () => { renderGcal(); if (data.settings.gcal.on) syncCal(); });
+addEventListener('offline', () => renderGcal());
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  renderYearbar();
+  if (data.settings.gcal.on) syncCal();
+});
+setInterval(() => { if (document.visibilityState === 'visible' && ui.tab === 'settings') { renderGcal(); renderDrive(); } }, 30e3);
+
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker.register('./sw.js').catch(() => { /* offline support is a bonus */ });
+}

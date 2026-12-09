@@ -1,0 +1,158 @@
+import assert from 'node:assert/strict';
+import * as C from '../core.js';
+import * as G from '../gcal.js';
+
+let passed = 0, failed = 0;
+async function test(name, fn) {
+  try { await fn(); passed++; } catch (e) { failed++; console.error(`✗ ${name}\n  ${e.stack || e.message}`); }
+}
+const data = (leave, settings = {}) => C.normData({ settings: { ...C.DEFAULT_SETTINGS, ...settings }, leave });
+
+/* A fake Google Calendar API behind a mocked fetch. */
+function fakeCalendar() {
+  const cals = new Map(); let seq = 0;
+  const cal = { cals, calls: [], token: 'tok', deletedIds: new Set() };
+  const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+  cal.fetch = async (url, init = {}) => {
+    const u = new URL(url); const method = init.method || 'GET';
+    cal.calls.push(`${method} ${u.pathname.replace('/calendar/v3', '')}`);
+    if ((init.headers || {}).Authorization !== 'Bearer ' + cal.token) return json(401, { error: { message: 'Invalid Credentials' } });
+    let m;
+    if (u.pathname === '/calendar/v3/calendars' && method === 'POST') {
+      const body = JSON.parse(init.body); const id = `c${++seq}@group.calendar.google.com`;
+      cals.set(id, { id, ...body, events: new Map() });
+      return json(200, { id, summary: body.summary, timeZone: body.timeZone });
+    }
+    if ((m = u.pathname.match(/^\/calendar\/v3\/calendars\/([^/]+)$/)) && method === 'GET') {
+      const c = cals.get(decodeURIComponent(m[1])); return c ? json(200, { id: c.id, summary: c.summary }) : json(404, { error: { message: 'Not Found' } });
+    }
+    if ((m = u.pathname.match(/^\/calendar\/v3\/calendars\/([^/]+)\/events(?:\/([^/]+))?$/))) {
+      const c = cals.get(decodeURIComponent(m[1])); if (!c) return json(404, { error: { message: 'Not Found' } });
+      const id = m[2] && decodeURIComponent(m[2]);
+      if (method === 'GET') {
+        assert.equal(u.searchParams.get('privateExtendedProperty'), 'app=holidays-pt');
+        const items = [...c.events.values()].filter((e) => e.status !== 'cancelled' && e.extendedProperties?.private?.app === 'holidays-pt');
+        return json(200, { items });
+      }
+      if (method === 'POST') {
+        const ev = JSON.parse(init.body);
+        assert.match(ev.id, /^[a-v0-9]{5,1024}$/, 'valid event id');
+        if (c.events.has(ev.id)) return json(409, { error: { message: 'The requested identifier already exists.' } });
+        c.events.set(ev.id, { ...ev, status: 'confirmed' });
+        return json(200, ev);
+      }
+      if (method === 'PUT') {
+        if (!c.events.has(id)) return json(404, { error: { message: 'Not Found' } });
+        c.events.set(id, { ...JSON.parse(init.body) });
+        return json(200, c.events.get(id));
+      }
+      if (method === 'DELETE') {
+        const e = c.events.get(id); if (!e || e.status === 'cancelled') return json(410, { error: { message: 'Resource has been deleted' } });
+        e.status = 'cancelled'; // Google keeps deleted events with status "cancelled"
+        return new Response(null, { status: 204 });
+      }
+    }
+    return json(400, { error: { message: 'unexpected ' + method + ' ' + url } });
+  };
+  cal.live = (id) => [...cals.get(id).events.values()].filter((e) => e.status !== 'cancelled');
+  return cal;
+}
+
+await test('event ids are valid base32hex and stable', () => {
+  const id = G.eventId('l', '2026-12-07', '2026-12-11');
+  assert.match(id, /^[a-v0-9]+$/);
+  assert.equal(id, G.eventId('l', '2026-12-07', '2026-12-11'));
+  assert.notEqual(id, G.eventId('p', '2026-12-07', '2026-12-11'));
+});
+
+await test('desiredEvents: one all-day event per leave block, holidays optional and transparent', () => {
+  const d = data({ '2026-12-07': { s: 'booked' }, '2026-12-09': { s: 'booked' }, '2026-12-28': { s: 'planned' }, '2026-12-30': { s: 'booked', h: 'am' } });
+  const ev = G.desiredEvents(d, { years: [2026], holidays: false });
+  const list = [...ev.values()];
+  assert.equal(list.length, 3);
+  const block = list.find((e) => e.start.date === '2026-12-07');
+  assert.equal(block.end.date, '2026-12-10', 'end date is exclusive');
+  assert.equal(block.summary, 'On leave');
+  assert.equal(list.find((e) => e.start.date === '2026-12-28').summary, 'On leave (planned)');
+  assert.equal(list.find((e) => e.start.date === '2026-12-30').summary, 'Half day off (morning)');
+  const withHol = G.desiredEvents(d, { years: [2026], holidays: true, holidayYears: [2026, 2027] });
+  assert.equal(withHol.size, 3 + 13 + 13);
+  assert.ok([...withHol.values()].filter((e) => e.transparency === 'transparent').length === 26);
+});
+
+await test('diffEvents: create / update / delete / unchanged', () => {
+  const d1 = data({ '2026-12-07': { s: 'booked' }, '2026-12-14': { s: 'booked' } });
+  const want1 = G.desiredEvents(d1, { years: [2026], holidays: false });
+  const existing = [...want1.values()].map((e) => ({ ...e, status: 'confirmed' }));
+  assert.deepEqual(Object.values(G.diffEvents(existing, want1)).map((x) => x.length), [0, 0, 0]);
+  const d2 = data({ '2026-12-07': { s: 'planned' }, '2026-12-21': { s: 'booked' } }); // 7 Dec planned now (new id), 14 gone, 21 new
+  const r = G.diffEvents(existing, G.desiredEvents(d2, { years: [2026], holidays: false }));
+  assert.equal(r.create.length, 2); assert.equal(r.remove.length, 2); assert.equal(r.update.length, 0);
+  const tampered = existing.map((e) => ({ ...e, extendedProperties: { private: { app: 'holidays-pt', h: 'old' } } }));
+  assert.equal(G.diffEvents(tampered, want1).update.length, 2, 'content hash differs -> update');
+});
+
+await test('syncCalendar: creates the calendar, adds events, then only applies changes', async () => {
+  const cal = fakeCalendar();
+  let d = data({ '2026-12-07': { s: 'booked' } }, { municipality: 'Lisboa' });
+  const r1 = await G.syncCalendar({ fetch: cal.fetch, token: 'tok', data: d, years: [2026], holidayYears: [2026], holidays: true });
+  assert.ok(r1.calendarId);
+  const c = cal.cals.get(r1.calendarId);
+  assert.equal(c.summary, 'Férias & Pontes'); assert.equal(c.timeZone, 'Europe/Lisbon');
+  assert.equal(r1.created, 1 + 13 + 1, 'leave + national + municipal (Lisboa)');
+  assert.ok(!cal.calls.some((x) => x.startsWith('GET /calendars/' + encodeURIComponent(r1.calendarId) + '/events')), 'fresh calendar: no listing');
+  // nothing changed -> no writes
+  cal.calls.length = 0;
+  const r2 = await G.syncCalendar({ fetch: cal.fetch, token: 'tok', data: d, years: [2026], holidayYears: [2026], calendarId: r1.calendarId });
+  assert.deepEqual([r2.created, r2.updated, r2.deleted], [0, 0, 0]);
+  assert.ok(cal.calls.every((x) => x.startsWith('GET')));
+  // extend the leave to Mon 7 – Wed 9 Dec: old event deleted, new one created
+  d = data({ '2026-12-07': { s: 'booked' }, '2026-12-09': { s: 'booked' } }, { municipality: 'Lisboa' });
+  const r3 = await G.syncCalendar({ fetch: cal.fetch, token: 'tok', data: d, years: [2026], holidayYears: [2026], calendarId: r1.calendarId });
+  assert.deepEqual([r3.created, r3.updated, r3.deleted], [1, 0, 1]);
+  const leave = cal.live(r1.calendarId).filter((e) => e.transparency === 'opaque');
+  assert.equal(leave.length, 1); assert.equal(leave[0].start.date, '2026-12-07'); assert.equal(leave[0].end.date, '2026-12-10');
+  // turn holidays off: 14 deleted
+  const r4 = await G.syncCalendar({ fetch: cal.fetch, token: 'tok', data: d, years: [2026], holidayYears: [2026], holidays: false, calendarId: r1.calendarId });
+  assert.equal(r4.deleted, 14);
+  assert.equal(cal.live(r1.calendarId).length, 1);
+});
+
+await test('syncCalendar: re-adding a deleted event (409) brings it back with PUT', async () => {
+  const cal = fakeCalendar();
+  const d = data({ '2026-12-07': { s: 'booked' } });
+  const { calendarId } = await G.syncCalendar({ fetch: cal.fetch, token: 'tok', data: d, years: [2026], holidays: false });
+  await G.syncCalendar({ fetch: cal.fetch, token: 'tok', data: data({}), years: [2026], holidays: false, calendarId });
+  assert.equal(cal.live(calendarId).length, 0);
+  const r = await G.syncCalendar({ fetch: cal.fetch, token: 'tok', data: d, years: [2026], holidays: false, calendarId });
+  assert.equal(r.created, 1);
+  assert.equal(cal.live(calendarId).length, 1);
+  assert.ok(cal.calls.includes(`PUT /calendars/${encodeURIComponent(calendarId)}/events/${G.eventId('l', '2026-12-07', '2026-12-07')}`));
+});
+
+await test('syncCalendar: calendar deleted by the user -> a new one is created', async () => {
+  const cal = fakeCalendar();
+  const d = data({ '2026-12-07': { s: 'booked' } });
+  const r = await G.syncCalendar({ fetch: cal.fetch, token: 'tok', data: d, years: [2026], holidays: false, calendarId: 'gone@group.calendar.google.com' });
+  assert.notEqual(r.calendarId, 'gone@group.calendar.google.com');
+  assert.equal(r.created, 1);
+});
+
+await test('syncCalendar: events the user added by hand are left alone', async () => {
+  const cal = fakeCalendar();
+  const d = data({ '2026-12-07': { s: 'booked' } });
+  const { calendarId } = await G.syncCalendar({ fetch: cal.fetch, token: 'tok', data: d, years: [2026], holidays: false });
+  cal.cals.get(calendarId).events.set('mine12345', { id: 'mine12345', summary: 'Dentist', status: 'confirmed', start: { date: '2026-12-10' } });
+  const r = await G.syncCalendar({ fetch: cal.fetch, token: 'tok', data: data({}), years: [2026], holidays: false, calendarId });
+  assert.equal(r.deleted, 1);
+  assert.ok(cal.cals.get(calendarId).events.get('mine12345').status === 'confirmed');
+});
+
+await test('401 and offline surface as typed errors', async () => {
+  const cal = fakeCalendar();
+  await assert.rejects(G.syncCalendar({ fetch: cal.fetch, token: 'expired', data: data({}), years: [2026] }), (e) => e.kind === 'auth');
+  await assert.rejects(G.syncCalendar({ fetch: async () => { throw new TypeError('Failed to fetch'); }, token: 'tok', data: data({}), years: [2026] }), (e) => e.kind === 'offline');
+});
+
+console.log(`gcal: ${passed} passed, ${failed} failed`);
+if (failed) process.exitCode = 1;

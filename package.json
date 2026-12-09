@@ -1,0 +1,6 @@
+{
+  "name": "holidays-pt",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node test/core.test.mjs && node test/gcal.test.mjs" }
+}
