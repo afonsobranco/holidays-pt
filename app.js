@@ -109,6 +109,7 @@ function setTab(tab, fromHash) {
   $$('[data-tab]').forEach((b) => { if (b.dataset.tab === ui.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   $('#yearbar').hidden = ui.tab === 'settings';
   if (ui.tab !== 'calendar') setSel(null);
+  if (ui.tab === 'settings') { const ts = TS(); if (ts && ts.preload) ts.preload(); } // Google's script ready before a Connect tap (popup blockers)
   if (!fromHash) history.replaceState(null, '', ui.tab === 'calendar' ? location.pathname + location.search : '#' + ui.tab);
   window.scrollTo(0, 0);
 }
