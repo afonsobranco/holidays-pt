@@ -109,7 +109,7 @@ export function regionalHolidays(y, region) {
 export const DEFAULT_SETTINGS = {
   municipality: '', customMunicipal: null, municipalOff: true, carnivalOff: false, region: 'continente',
   allowance: 22, halfDays: true,
-  gcal: { on: false, calendarId: '', holidays: true },
+  gcal: { on: false, calendarId: '', calendars: [], holidays: true },
 };
 
 /* Every holiday in year y for these settings: [{date, name, pt, kind, off}], sorted by date.
@@ -326,7 +326,7 @@ export function normData(raw) {
     region: REGIONS[s.region] ? s.region : 'continente',
     allowance: Number.isFinite(+s.allowance) && +s.allowance >= 0 && +s.allowance <= 99 ? +s.allowance : 22,
     halfDays: s.halfDays !== false,
-    gcal: { on: !!(s.gcal && s.gcal.on), calendarId: (s.gcal && typeof s.gcal.calendarId === 'string' && s.gcal.calendarId) || '', holidays: !(s.gcal && s.gcal.holidays === false) },
+    gcal: { on: !!(s.gcal && s.gcal.on), calendarId: (s.gcal && typeof s.gcal.calendarId === 'string' && s.gcal.calendarId) || '', calendars: (s.gcal && Array.isArray(s.gcal.calendars) ? s.gcal.calendars.filter((x) => typeof x === 'string' && x) : []).slice(0, 20), holidays: !(s.gcal && s.gcal.holidays === false) },
   };
   if (raw.years && typeof raw.years === 'object') for (const [y, v] of Object.entries(raw.years)) {
     if (!/^\d{4}$/.test(y) || !v) continue;

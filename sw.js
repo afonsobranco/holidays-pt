@@ -2,7 +2,7 @@
    Network first with a short timeout, falling back to the cache, so it works offline and picks up new versions when online.
    Also keeps a copy of the shared sync module (/sync/v1/), best effort: if the hub copy can't be fetched, the app still
    installs and works, just without sync. Bump VERSION when the shell changes. */
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = 'holidays-pt-' + VERSION;
 const SHELL = ['./', './index.html', './core.js', './municipal.js', './gcal.js', './app.js', './manifest.webmanifest',
   './icons/favicon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png', './icons/apple-touch-icon.png'];

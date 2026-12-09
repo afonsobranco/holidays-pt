@@ -22,6 +22,7 @@ Portugal's public holidays, including your municipality's, plus the best ways to
 - **Google Calendar:**
   - One-way sync into a calendar the app creates, **"Férias & Pontes"**, using the `calendar.app.created` scope. The app can't see your other calendars.
   - Events have stable IDs, so syncing again never makes duplicates. Events you add to that calendar yourself are left alone.
+  - One run at a time, across tabs too. Requests are spaced out, and Google's "slow down" answers are retried with backoff; if Google keeps refusing, the app says "Will retry" and tries again later. The calendar's ID is saved before any event is written, and other calendars the app knows it created are emptied and removed.
   - Holidays are optional.
   - `.ics` export works without Google.
 - **Drive sync:** through [Tuna Sync](https://github.com/afonsobranco/afonsobranco.github.io/tree/main/sync), the hub's shared module. Your data goes into your own Drive's hidden app folder.

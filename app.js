@@ -25,7 +25,7 @@ function save(notify = true) {
   if (notify) { TS()?.changed('holidays-pt'); scheduleCal(); }
 }
 const saveUI = () => store.set(K.ui, JSON.stringify({ view: ui.view, year: ui.year, month: ui.month, n: ui.n, setupDone: ui.setupDone }));
-const saveCal = () => store.set(K.cal, JSON.stringify({ lastSyncAt: calState.lastSyncAt, hash: calState.hash }));
+const saveCal = () => store.set(K.cal, JSON.stringify({ lastSyncAt: calState.lastSyncAt, hash: calState.hash, calendarId: calState.calendarId || '', calendars: calState.calendars || [] }));
 
 /* ---------- Helpers ---------- */
 const $ = (s) => document.querySelector(s);
@@ -477,13 +477,13 @@ function renderDrive() {
 
 /* ---------- Google Calendar ---------- */
 const CAL_SCOPE = 'https://www.googleapis.com/auth/calendar.app.created';
-let calTimer = null, calRunning = null, calAgain = false;
+let calTimer = null, calRunning = null, calAgain = false, calForce = false;
 const calYears = () => {
   const ys = new Set([thisYear(), thisYear() + 1]);
   for (const d of Object.keys(data.leave)) ys.add(+d.slice(0, 4));
   return [...ys].sort();
 };
-const calHash = () => JSON.stringify([data.leave, data.settings.municipality, data.settings.customMunicipal, data.settings.municipalOff, data.settings.carnivalOff, data.settings.region, data.settings.gcal.holidays, thisYear()]);
+const calHash = () => JSON.stringify(['v2', data.leave, data.settings.municipality, data.settings.customMunicipal, data.settings.municipalOff, data.settings.carnivalOff, data.settings.region, data.settings.gcal.holidays, thisYear()]);
 function setCal(status, msg = '') { calState.status = status; calState.msg = msg; renderGcal(); }
 
 function scheduleCal(delay = 1500) {
@@ -491,31 +491,60 @@ function scheduleCal(delay = 1500) {
   clearTimeout(calTimer);
   calTimer = setTimeout(() => syncCal(), delay);
 }
+/* One run at a time: calRunning (this tab) + a Web Lock (other tabs/windows of the app). Triggers that arrive
+   during a run are coalesced into one more run. The calendar ID is saved locally and in the synced data the
+   moment it's known, before any event is written. Rate limits and server errors: the client retries with
+   backoff; if Google still says "slow down", the run is retried later (and on the next load, since the
+   change isn't marked done), with a calm "Will retry" status. */
+const uniq = (a) => [...new Set(a.filter(Boolean))];
+let calRetryN = 0, calRetryTimer = null;
+const withCalLock = (fn) => (navigator.locks && navigator.locks.request ? navigator.locks.request('holidays-pt-gcal', fn) : fn());
+function rememberCalendar(id, others = []) {
+  const g = data.settings.gcal;
+  const list = uniq([id, ...others]).slice(0, 20);
+  calState.calendarId = id; calState.calendars = list; saveCal();
+  if (g.calendarId !== id || JSON.stringify(g.calendars) !== JSON.stringify(list)) {
+    g.calendarId = id; g.calendars = list; save(false); TS()?.changed('holidays-pt'); // to Drive, without re-triggering a calendar run
+  }
+}
 async function syncCal({ force = false } = {}) {
   if (!data.settings.gcal.on || !TS()) return;
-  if (calRunning) { calAgain = true; return calRunning; }
-  calRunning = (async () => {
+  if (calRunning) { calAgain = true; if (force) calForce = true; return calRunning; }
+  calRunning = withCalLock(async () => {
     try {
       do {
-        calAgain = false;
+        calAgain = false; force = force || calForce; calForce = false;
         if (!navigator.onLine) { setCal('offline'); return; }
         const token = await TS().getAccessToken([CAL_SCOPE], { interactive: false });
         if (!token) { setCal('paused'); return; }
         const h = calHash();
+        Object.assign(calState, (({ calendarId, calendars }) => ({ calendarId, calendars }))(loadJSON(K.cal, {}))); // another tab may have created it
         if (!force && h === calState.hash && Date.now() - calState.lastSyncAt < 6 * 3600e3) { setCal('ok'); return; }
         setCal('syncing');
-        const r = await G.syncCalendar({ fetch: (...a) => fetch(...a), token, data, years: calYears(), holidayYears: [thisYear(), thisYear() + 1], holidays: data.settings.gcal.holidays, calendarId: data.settings.gcal.calendarId });
-        if (r.calendarId !== data.settings.gcal.calendarId) { data.settings.gcal.calendarId = r.calendarId; save(true); }
+        const g = data.settings.gcal;
+        const r = await G.syncCalendar({
+          fetch: (...a) => fetch(...a), token, data, years: calYears(), holidayYears: [thisYear(), thisYear() + 1], holidays: g.holidays,
+          calendarId: g.calendarId || calState.calendarId || '',
+          knownCalendars: uniq([g.calendarId, calState.calendarId, ...(g.calendars || []), ...(calState.calendars || [])]),
+          onCalendar: (id, others) => rememberCalendar(id, others),
+        });
+        rememberCalendar(r.calendarId, r.calendars);
         calState.hash = h; calState.lastSyncAt = Date.now(); saveCal();
-        setCal('ok', r.created + r.updated + r.deleted ? `${r.created} added, ${r.updated} updated, ${r.deleted} removed` : '');
+        calRetryN = 0; clearTimeout(calRetryTimer);
+        const parts = [r.created && `${r.created} added`, r.updated && `${r.updated} updated`, r.deleted && `${r.deleted} removed`, r.removedCalendars.length && `${C.plural(r.removedCalendars.length, 'duplicate calendar')} deleted`].filter(Boolean);
+        setCal('ok', parts.join(', '));
         force = false;
       } while (calAgain);
     } catch (e) {
       if (e.kind === 'auth') setCal('paused');
       else if (e.kind === 'offline') setCal('offline');
-      else setCal('error', e.message || 'Something went wrong');
-    } finally { calRunning = null; }
-  })();
+      else if (e.kind === 'ratelimit' || e.kind === 'transient') {
+        const wait = Math.min(15 * 60e3, 60e3 * 2 ** calRetryN++);
+        clearTimeout(calRetryTimer); calRetryTimer = setTimeout(() => syncCal({ force: true }), wait);
+        setCal('retry', `${Math.round(wait / 60e3)} min`);
+      } else setCal('error', e.message || 'Something went wrong');
+    }
+  }).finally(() => { calRunning = null; });
   return calRunning;
 }
 
@@ -548,10 +577,11 @@ async function disconnectCalendar() {
   if (r.checked && data.settings.gcal.calendarId) {
     const token = TS() && await TS().getAccessToken([CAL_SCOPE], { interactive: false });
     if (!token) { toast('Resume the calendar connection first, then delete'); return; }
-    try { await G.makeClient((...a) => fetch(...a), token).deleteCalendar(data.settings.gcal.calendarId); }
+    try { const api = G.makeClient((...a) => fetch(...a), token); for (const id of uniq([data.settings.gcal.calendarId, ...(data.settings.gcal.calendars || []), calState.calendarId, ...(calState.calendars || [])])) await api.deleteCalendar(id); }
     catch (e) { toast("Couldn't delete the calendar: " + e.message); return; }
   }
-  commit('Google Calendar disconnected', () => { data.settings.gcal.on = false; if (r.checked) data.settings.gcal.calendarId = ''; });
+  commit('Google Calendar disconnected', () => { data.settings.gcal.on = false; if (r.checked) { data.settings.gcal.calendarId = ''; data.settings.gcal.calendars = []; } });
+  if (r.checked) { calState.calendarId = ''; calState.calendars = []; }
   calState.hash = ''; saveCal(); setCal('off');
 }
 
@@ -569,6 +599,7 @@ function renderGcal() {
     if (s === 'syncing') { tone = 'ok'; text = calState.msg || 'Updating your calendar…'; }
     else if (s === 'paused') { tone = 'warn'; text = 'Google access expired. Tap Resume to update the calendar.'; btns += `<button type="button" class="btn primary" data-gcal="resume">Resume</button>`; }
     else if (s === 'offline') { tone = 'warn'; text = "Offline: the calendar updates when you're back online."; }
+    else if (s === 'retry') { tone = 'warn'; text = `Google asked the app to slow down. Will retry in about ${calState.msg}; your changes are kept.`; }
     else if (s === 'error') { tone = 'err'; text = `Couldn't update: ${calState.msg}`; btns += `<button type="button" class="btn primary" data-gcal="sync">Try again</button>`; }
     else { tone = 'ok'; text = `“${G.CAL_NAME}” is up to date${calState.lastSyncAt ? ` · ${ago(calState.lastSyncAt)}` : ''}${calState.msg ? ` (${calState.msg})` : ''}`; }
     if (s !== 'error' && s !== 'paused') btns += `<button type="button" class="btn" data-gcal="sync"${navigator.onLine && s !== 'syncing' ? '' : ' disabled'}>Update now</button>`;
