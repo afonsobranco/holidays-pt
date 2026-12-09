@@ -190,8 +190,8 @@ await test('normData cleans bad input', () => {
 await test('backup round trip and rejection', () => {
   const d = data({ settings: { municipality: 'Porto' }, leave: { '2026-12-07': { s: 'planned' } } });
   assert.deepEqual(C.parseBackup(C.backupJSON(d)), d);
-  assert.throws(() => C.parseBackup('{"app":"other","data":{}}'), /isn't a Holidays/);
-  assert.throws(() => C.parseBackup('nope'), /valid JSON/);
+  assert.throws(() => C.parseBackup('{"app":"other","data":{}}'), /não é uma cópia de segurança do Feriados e Pontes/);
+  assert.throws(() => C.parseBackup('nope'), /JSON válido/);
 });
 
 await test('.ics: leave blocks + holidays, stable UIDs, folded lines', () => {
@@ -201,19 +201,37 @@ await test('.ics: leave blocks + holidays, stable UIDs, folded lines', () => {
   assert.ok(ics.includes('UID:leave-booked-2026-12-07-2026-12-09@holidays-pt.afonsobranco.github.io'));
   assert.ok(ics.includes('DTSTART;VALUE=DATE:20261207') && ics.includes('DTEND;VALUE=DATE:20261210'));
   assert.equal((ics.match(/BEGIN:VEVENT/g) || []).length, 1 + 13);
-  assert.ok(!ics.includes('Carnival'), 'carnival only when it is a day off');
+  assert.ok(!ics.includes('Carnaval'), 'carnival only when it is a day off');
+  assert.ok(ics.includes('SUMMARY:Férias\r\n'), 'leave titled "Férias"');
+  assert.ok(ics.includes('SUMMARY:Imaculada Conceição'), 'official pt-PT holiday names');
   for (const line of ics.split('\r\n')) assert.ok(new TextEncoder().encode(line).length <= 75, line);
 });
 
+await test('pt-PT names: holidays, municipal, leave titles', () => {
+  const h = C.holidaysFor(2026, { ...C.DEFAULT_SETTINGS, municipality: 'Lisboa' });
+  const names = h.map((x) => x.name);
+  for (const n of ['Ano Novo', 'Sexta-Feira Santa', 'Domingo de Páscoa', 'Dia da Liberdade', 'Dia do Trabalhador', 'Corpo de Deus', 'Dia de Portugal, de Camões e das Comunidades Portuguesas', 'Assunção de Nossa Senhora', 'Implantação da República', 'Dia de Todos os Santos', 'Restauração da Independência', 'Imaculada Conceição', 'Natal', 'Carnaval', 'Feriado municipal – Lisboa']) assert.ok(names.includes(n), n);
+  assert.equal(h.find((x) => x.kind === 'municipal').pt, 'Santo António');
+  assert.equal(C.leaveTitle({ status: 'booked' }), 'Férias');
+  assert.equal(C.leaveTitle({ status: 'booked', half: 'am' }), 'Férias (meio dia)');
+  assert.equal(C.leaveTitle({ status: 'planned' }), 'Férias (planeadas)');
+  assert.equal(C.MONTHS[11], 'dezembro');
+});
+
 await test('formatting', () => {
-  assert.equal(C.fmtDay('2026-12-07'), 'Mon 7 Dec');
-  assert.equal(C.fmtRange('2026-12-05', '2026-12-08'), 'Sat 5 – Tue 8 Dec');
-  assert.equal(C.fmtRange('2026-12-26', '2027-01-03'), 'Sat 26 Dec – Sun 3 Jan 2027');
-  assert.equal(C.fmtLeaveDays(['2026-12-07']), 'Mon 7 Dec');
-  assert.equal(C.fmtLeaveDays(['2026-12-28', '2026-12-29', '2026-12-30']), 'Mon 28 – Wed 30 Dec');
-  assert.equal(C.fmtNum(2.5), '2.5');
-  assert.equal(C.ruleLabel('7/2/0/1'), 'Monday after the second Sunday of July');
-  assert.equal(C.ruleLabel('e:39'), 'Ascension Thursday (39 days after Easter)');
+  assert.equal(C.fmtDay('2026-12-07'), 'seg., 7 de dez.');
+  assert.equal(C.fmtRange('2026-12-05', '2026-12-08'), 'sáb., 5 – ter., 8 de dez.');
+  assert.equal(C.fmtRange('2026-12-26', '2027-01-03'), 'sáb., 26 de dez. – dom., 3 de jan. de 2027');
+  assert.equal(C.fmtLeaveDays(['2026-12-07']), 'seg., 7 de dez.');
+  assert.equal(C.fmtLeaveDays(['2026-12-28', '2026-12-29', '2026-12-30']), 'seg., 28 – qua., 30 de dez.');
+  assert.equal(C.fmtNum(2.5), '2,5');
+  assert.equal(C.leaveDays(1), '1 dia de férias');
+  assert.equal(C.leaveDays(2.5), '2,5 dias de férias');
+  assert.equal(C.ruleLabel('7/2/0/1'), 'segunda-feira a seguir ao segundo domingo de julho');
+  assert.equal(C.ruleLabel('10/1/6/2'), 'segunda-feira a seguir ao primeiro sábado de outubro');
+  assert.equal(C.ruleLabel('9/2/5/0'), 'segunda sexta-feira de setembro');
+  assert.equal(C.ruleLabel('e:39'), 'Quinta-feira da Ascensão (39 dias depois da Páscoa)');
+  assert.equal(C.ruleLabel('06-13'), '13/06, todos os anos');
   assert.equal(C.todayISO(new Date('2026-12-31T23:30:00Z')), '2026-12-31');
   assert.equal(C.todayISO(new Date('2026-07-31T23:30:00Z')), '2026-08-01', 'Lisbon summer time');
 });

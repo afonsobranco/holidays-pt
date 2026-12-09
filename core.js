@@ -1,4 +1,4 @@
-/* Holidays & Long Weekends: dates, holidays, leave counting, long-weekend finder, .ics and backup.
+/* Feriados e Pontes (holidays-pt): dates, holidays, leave counting, long-weekend finder, .ics and backup.
    No DOM here, so it's tested in Node (test/core.test.mjs). Dates are ISO strings (YYYY-MM-DD),
    with arithmetic in UTC so daylight-saving changes never shift a day. */
 import { MUNICIPAL, UNCONFIRMED } from './municipal.js';
@@ -56,52 +56,56 @@ export const UNCONFIRMED_MUNICIPALITIES = UNCONFIRMED;
 export const ALL_MUNICIPALITY_NAMES = [...MUNICIPALITIES.map((m) => m.name), ...UNCONFIRMED].sort((a, b) => a.localeCompare(b, 'pt'));
 export const findMunicipality = (name) => MUNICIPALITIES.find((m) => m.name === name) || null;
 
+/* Plain-language description of a municipal rule, in pt-PT. */
+const WFULL = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
 export function ruleLabel(rule) {
   if (!rule) return '';
-  if (typeof rule === 'object') return `${pad(rule.d)}/${pad(rule.m)} every year`;
-  if (/^\d\d-\d\d$/.test(rule)) { const [m, d] = rule.split('-'); return `${d}/${m} every year`; }
+  if (typeof rule === 'object') return `${pad(rule.d)}/${pad(rule.m)}, todos os anos`;
+  if (/^\d\d-\d\d$/.test(rule)) { const [m, d] = rule.split('-'); return `${d}/${m}, todos os anos`; }
   if (rule.startsWith('e:')) {
     const n = +rule.slice(2);
-    return ({ 1: 'Easter Monday', 8: 'Monday a week after Easter', 9: 'Tuesday 9 days after Easter', 15: 'third Monday after Easter', 36: 'fifth Monday after Easter', 39: 'Ascension Thursday (39 days after Easter)', 50: 'Whit Monday (50 days after Easter)', 51: 'Whit Tuesday (51 days after Easter)', 61: 'Friday after Corpus Christi' })[n] || `${n} days after Easter`;
+    return ({ 1: 'Segunda-feira de Páscoa', 8: 'segunda-feira uma semana depois da Páscoa', 9: 'terça-feira 9 dias depois da Páscoa', 15: 'terceira segunda-feira depois da Páscoa', 36: 'quinta segunda-feira depois da Páscoa', 39: 'Quinta-feira da Ascensão (39 dias depois da Páscoa)', 50: 'Segunda-feira do Espírito Santo (50 dias depois da Páscoa)', 51: 'terça-feira do Espírito Santo (51 dias depois da Páscoa)', 61: 'sexta-feira a seguir ao Corpo de Deus' })[n] || `${n} dias depois da Páscoa`;
   }
   const [m, n, wd, add] = rule.split('/').map(Number);
-  const W = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-  const nth = n === -1 ? 'last' : ['', 'first', 'second', 'third', 'fourth', 'fifth'][n];
-  const target = W[(wd + add) % 7];
-  return add ? `${target} after the ${nth} ${W[wd]} of ${MONTHS[m - 1]}` : `${nth} ${W[wd]} of ${MONTHS[m - 1]}`;
+  const fem = wd >= 1 && wd <= 5; // "-feira" days are feminine; domingo and sábado masculine
+  const nth = n === -1 ? (fem ? 'última' : 'último') : ['', 'primeir', 'segund', 'terceir', 'quart', 'quint'][n] + (fem ? 'a' : 'o');
+  const base = `${nth} ${WFULL[wd]} de ${MONTHS[m - 1]}`;
+  return add ? `${WFULL[(wd + add) % 7]} a seguir ${fem ? 'à' : 'ao'} ${base}` : base;
 }
 
 /* ---------- Holidays ---------- */
-export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-export const MON3 = MONTHS.map((m) => m.slice(0, 3));
-export const WD3 = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+export const MONTHS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+export const MON3 = ['jan.', 'fev.', 'mar.', 'abr.', 'mai.', 'jun.', 'jul.', 'ago.', 'set.', 'out.', 'nov.', 'dez.'];
+export const WD3 = ['dom.', 'seg.', 'ter.', 'qua.', 'qui.', 'sex.', 'sáb.'];
+export const WD1 = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S']; // calendar column heads
+export const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
-/* Código do Trabalho, art. 234 (feriados obrigatórios), as restored by Lei n.º 8/2016. */
+/* Código do Trabalho, art. 234.º (feriados obrigatórios), na redação da Lei n.º 8/2016. name = official pt-PT name. */
 export function nationalHolidays(y) {
   const e = easter(y);
   return [
-    { date: iso(y, 1, 1), name: "New Year's Day", pt: 'Ano Novo' },
-    { date: addDays(e, -2), name: 'Good Friday', pt: 'Sexta-feira Santa' },
-    { date: e, name: 'Easter Sunday', pt: 'Domingo de Páscoa' },
-    { date: iso(y, 4, 25), name: 'Freedom Day', pt: 'Dia da Liberdade' },
-    { date: iso(y, 5, 1), name: 'Labour Day', pt: 'Dia do Trabalhador' },
-    { date: addDays(e, 60), name: 'Corpus Christi', pt: 'Corpo de Deus' },
-    { date: iso(y, 6, 10), name: 'Portugal Day', pt: 'Dia de Portugal, de Camões e das Comunidades' },
-    { date: iso(y, 8, 15), name: 'Assumption of Mary', pt: 'Assunção de Nossa Senhora' },
-    { date: iso(y, 10, 5), name: 'Republic Day', pt: 'Implantação da República' },
-    { date: iso(y, 11, 1), name: "All Saints' Day", pt: 'Dia de Todos os Santos' },
-    { date: iso(y, 12, 1), name: 'Restoration of Independence', pt: 'Restauração da Independência' },
-    { date: iso(y, 12, 8), name: 'Immaculate Conception', pt: 'Imaculada Conceição' },
-    { date: iso(y, 12, 25), name: 'Christmas Day', pt: 'Natal' },
-  ].map((h) => ({ ...h, kind: 'national', off: true }));
+    { date: iso(y, 1, 1), name: 'Ano Novo' },
+    { date: addDays(e, -2), name: 'Sexta-Feira Santa' },
+    { date: e, name: 'Domingo de Páscoa' },
+    { date: iso(y, 4, 25), name: 'Dia da Liberdade' },
+    { date: iso(y, 5, 1), name: 'Dia do Trabalhador' },
+    { date: addDays(e, 60), name: 'Corpo de Deus' },
+    { date: iso(y, 6, 10), name: 'Dia de Portugal, de Camões e das Comunidades Portuguesas' },
+    { date: iso(y, 8, 15), name: 'Assunção de Nossa Senhora' },
+    { date: iso(y, 10, 5), name: 'Implantação da República' },
+    { date: iso(y, 11, 1), name: 'Dia de Todos os Santos' },
+    { date: iso(y, 12, 1), name: 'Restauração da Independência' },
+    { date: iso(y, 12, 8), name: 'Imaculada Conceição' },
+    { date: iso(y, 12, 25), name: 'Natal' },
+  ].map((h) => ({ ...h, pt: 'Feriado nacional', kind: 'national', off: true }));
 }
 
-export const REGIONS = { continente: 'Mainland', acores: 'Azores', madeira: 'Madeira' };
+export const REGIONS = { continente: 'Continente', acores: 'Açores', madeira: 'Madeira' };
 export function regionalHolidays(y, region) {
-  if (region === 'acores') return [{ date: addDays(easter(y), 50), name: 'Azores Day', pt: 'Dia da Região Autónoma dos Açores (Segunda-feira do Espírito Santo)', kind: 'regional', off: true }];
+  if (region === 'acores') return [{ date: addDays(easter(y), 50), name: 'Dia da Região Autónoma dos Açores', pt: 'Feriado regional (Açores), Segunda-feira do Espírito Santo', kind: 'regional', off: true }];
   if (region === 'madeira') return [
-    { date: iso(y, 7, 1), name: 'Madeira Day', pt: 'Dia da Região Autónoma da Madeira', kind: 'regional', off: true },
-    { date: iso(y, 12, 26), name: 'Boxing Day (Madeira)', pt: 'Primeira Oitava', kind: 'regional', off: true },
+    { date: iso(y, 7, 1), name: 'Dia da Região Autónoma da Madeira', pt: 'Feriado regional (Madeira)', kind: 'regional', off: true },
+    { date: iso(y, 12, 26), name: 'Primeira Oitava', pt: 'Feriado regional (Madeira)', kind: 'regional', off: true },
   ];
   return [];
 }
@@ -112,16 +116,17 @@ export const DEFAULT_SETTINGS = {
   gcal: { on: false, calendarId: '', calendars: [], holidays: true },
 };
 
-/* Every holiday in year y for these settings: [{date, name, pt, kind, off}], sorted by date.
+/* Every holiday in year y for these settings: [{date, name, pt, kind, off}], sorted by date. name: official pt-PT
+   name (municipal: "Feriado municipal – <concelho>"); pt: short note (kind, or the municipal holiday's own name).
    kind: national | regional | municipal | carnival. off = counts as a day off (doesn't use leave). */
 export function holidaysFor(y, settings = DEFAULT_SETTINGS) {
   const s = { ...DEFAULT_SETTINGS, ...settings };
   const list = [...nationalHolidays(y), ...regionalHolidays(y, s.region)];
-  list.push({ date: addDays(easter(y), -47), name: 'Carnival', pt: 'Terça-feira de Carnaval (facultativo)', kind: 'carnival', off: !!s.carnivalOff });
+  list.push({ date: addDays(easter(y), -47), name: 'Carnaval', pt: 'Terça-feira de Carnaval (facultativo)', kind: 'carnival', off: !!s.carnivalOff });
   const mun = s.municipality && findMunicipality(s.municipality);
   const rule = s.customMunicipal || (mun && mun.rule);
   const date = rule && ruleDate(rule, y);
-  if (date) list.push({ date, name: `Municipal holiday${s.municipality ? ` (${s.municipality})` : ''}`, pt: (!s.customMunicipal && mun && mun.title) || 'Feriado municipal', kind: 'municipal', off: !!s.municipalOff });
+  if (date) list.push({ date, name: `Feriado municipal${s.municipality ? ` – ${s.municipality}` : ''}`, pt: (!s.customMunicipal && mun && mun.title) || 'Feriado municipal', kind: 'municipal', off: !!s.municipalOff });
   return list.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
 
@@ -284,26 +289,27 @@ export function longestBreaks(y, n, settings, leave, { today = null, limit = 3 }
   return out;
 }
 
-/* ---------- Formatting ---------- */
+/* ---------- Formatting (pt-PT) ---------- */
 export const fmtDate = (d) => { const { y, m, d: dd } = parseISO(d); return `${pad(dd)}/${pad(m)}/${y}`; };
-export const fmtShort = (d) => { const { m, d: dd } = parseISO(d); return `${dd} ${MON3[m - 1]}`; };
-export const fmtDay = (d) => `${WD3[dow(d)]} ${fmtShort(d)}`;
+export const fmtShort = (d) => { const { m, d: dd } = parseISO(d); return `${dd} de ${MON3[m - 1]}`; };   // "7 de dez."
+export const fmtDay = (d) => `${WD3[dow(d)]}, ${fmtShort(d)}`;                                           // "seg., 7 de dez."
 export function fmtRange(a, b) {
   if (a === b) return fmtDay(a);
   const A = parseISO(a), B = parseISO(b);
-  if (A.y === B.y && A.m === B.m) return `${WD3[dow(a)]} ${A.d} – ${WD3[dow(b)]} ${B.d} ${MON3[B.m - 1]}`;
-  return `${fmtDay(a)} – ${fmtDay(b)}${A.y !== B.y ? ' ' + B.y : ''}`;
+  if (A.y === B.y && A.m === B.m) return `${WD3[dow(a)]}, ${A.d} – ${WD3[dow(b)]}, ${B.d} de ${MON3[B.m - 1]}`; // "sáb., 5 – ter., 8 de dez."
+  return `${fmtDay(a)} – ${fmtDay(b)}${A.y !== B.y ? ' de ' + B.y : ''}`;
 }
-export const fmtNum = (n) => String(n);
+export const fmtNum = (n) => (Number.isInteger(n) ? String(n) : String(n).replace('.', ','));
 export const plural = (n, w, ws = w + 's') => `${fmtNum(n)} ${n === 1 ? w : ws}`;
-/* "Take Mon 7 Dec" / "Take Mon 7 – Wed 9 Dec" / "Take Mon 7, Fri 11 Dec" */
+export const leaveDays = (n) => plural(n, 'dia de férias', 'dias de férias');
+/* "seg., 7 de dez." / "seg., 7 – qua., 9 de dez." / "seg., 7 de dez., sex., 11 de dez." */
 export function fmtLeaveDays(days, isFree = () => false) {
   if (!days.length) return '';
   // contiguous, or only free days (weekends, holidays) in between
   const contiguous = days.every((d, i) => i === 0 || [...eachDay(addDays(days[i - 1], 1), addDays(d, -1))].every(isFree));
   if (days.length === 1 || contiguous) return fmtRange(days[0], days[days.length - 1]);
   if (days.length <= 3) return days.map(fmtDay).join(', ');
-  return `${days.length} days between ${fmtShort(days[0])} and ${fmtShort(days[days.length - 1])}`;
+  return `${days.length} dias entre ${fmtShort(days[0])} e ${fmtShort(days[days.length - 1])}`;
 }
 
 /* ---------- Data ---------- */
@@ -342,15 +348,15 @@ export function normData(raw) {
 export function summarize(data) {
   const n = Object.keys(data.leave || {}).length;
   const where = data.settings && data.settings.municipality ? `, ${data.settings.municipality}` : '';
-  return `${plural(n, 'leave day')}${where}`;
+  return `${leaveDays(n)}${where}`;
 }
 
 export function backupJSON(data, now = new Date()) {
   return JSON.stringify({ app: 'holidays-pt', version: 1, exportedAt: now.toISOString(), data }, null, 2);
 }
 export function parseBackup(text) {
-  let j; try { j = JSON.parse(text); } catch (e) { throw new Error("That file isn't valid JSON."); }
-  if (!j || j.app !== 'holidays-pt' || !j.data) throw new Error("That isn't a Holidays & Long Weekends backup.");
+  let j; try { j = JSON.parse(text); } catch (e) { throw new Error('Esse ficheiro não é um JSON válido.'); }
+  if (!j || j.app !== 'holidays-pt' || !j.data) throw new Error('Esse ficheiro não é uma cópia de segurança do Feriados e Pontes.');
   return normData(j.data);
 }
 
@@ -367,27 +373,40 @@ export function icsFold(line) {
   return out.join('\r\n ');
 }
 const icsDate = (d) => d.replace(/-/g, '');
+/* Calendar/.ics titles: "Férias", "Férias (meio dia)"; planned ones say so. */
 export function leaveTitle(b) {
-  if (b.half) return `Half day off (${b.half === 'am' ? 'morning' : 'afternoon'})${b.status === 'planned' ? ' – planned' : ''}`;
-  return b.status === 'planned' ? 'On leave (planned)' : 'On leave';
+  if (b.half) return b.status === 'planned' ? 'Férias (meio dia, planeado)' : 'Férias (meio dia)';
+  return b.status === 'planned' ? 'Férias (planeadas)' : 'Férias';
+}
+export const halfLabel = (h) => (h === 'am' ? 'manhã' : h === 'pm' ? 'tarde' : '');
+/* Event description for a leave block. */
+export function leaveDescription(b) {
+  return `${leaveDays(b.cost)}${b.half ? ` (${halfLabel(b.half)})` : ''}${b.status === 'planned' ? ', planeadas' : ''}. Adicionado por Feriados e Pontes: https://afonsobranco.github.io/holidays-pt/`;
+}
+/* Event description for a holiday. */
+export function holidayDescription(h) {
+  if (h.kind === 'national') return 'Feriado nacional em Portugal (Código do Trabalho, art. 234.º).';
+  if (h.kind === 'regional') return `${h.pt}.`;
+  if (h.kind === 'municipal') return h.pt && h.pt !== 'Feriado municipal' ? `Feriado municipal: ${h.pt}.` : 'Feriado municipal.';
+  return 'Terça-feira de Carnaval: tolerância, não é feriado obrigatório.';
 }
 
 /* One all-day event per leave block (and optionally per holiday) for the given years. Stable UIDs, so
    importing again replaces events instead of duplicating them. */
 export function buildICS(data, { years, holidays = true, now = new Date() } = {}) {
   const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//afonsobranco//Holidays & Long Weekends//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Férias & Pontes', 'X-WR-TIMEZONE:Europe/Lisbon'];
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//afonsobranco//Feriados e Pontes//PT', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Férias & Pontes', 'X-WR-TIMEZONE:Europe/Lisbon'];
   const ev = (uid, start, endExcl, summary, desc, transparent) => {
     lines.push('BEGIN:VEVENT', `UID:${uid}@holidays-pt.afonsobranco.github.io`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${icsDate(start)}`, `DTEND;VALUE=DATE:${icsDate(endExcl)}`,
       icsFold(`SUMMARY:${icsEscape(summary)}`), icsFold(`DESCRIPTION:${icsEscape(desc)}`), `TRANSP:${transparent ? 'TRANSPARENT' : 'OPAQUE'}`, 'END:VEVENT');
   };
   for (const y of years) {
     for (const b of leaveBlocks(data, { year: y })) {
-      ev(`leave-${b.status}-${b.start}-${b.end}${b.half ? '-' + b.half : ''}`, b.start, addDays(b.end, 1), leaveTitle(b), `${plural(b.cost, 'leave day')} · Holidays & Long Weekends`, false);
+      ev(`leave-${b.status}-${b.start}-${b.end}${b.half ? '-' + b.half : ''}`, b.start, addDays(b.end, 1), leaveTitle(b), leaveDescription(b), false);
     }
     if (holidays) for (const h of holidaysFor(y, data.settings)) {
       if (h.kind === 'carnival' && !h.off) continue;
-      ev(`holiday-${h.kind}-${h.date}`, h.date, addDays(h.date, 1), `${h.name}${h.kind === 'carnival' ? '' : ''}`, `${h.pt} · public holiday in Portugal`, true);
+      ev(`holiday-${h.kind}-${h.date}`, h.date, addDays(h.date, 1), h.name, holidayDescription(h), true);
     }
   }
   lines.push('END:VCALENDAR');

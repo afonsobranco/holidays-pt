@@ -82,9 +82,10 @@ await test('desiredEvents: one all-day event per leave block, holidays optional 
   assert.equal(list.length, 3);
   const block = list.find((e) => e.start.date === '2026-12-07');
   assert.equal(block.end.date, '2026-12-10', 'end date is exclusive');
-  assert.equal(block.summary, 'On leave');
-  assert.equal(list.find((e) => e.start.date === '2026-12-28').summary, 'On leave (planned)');
-  assert.equal(list.find((e) => e.start.date === '2026-12-30').summary, 'Half day off (morning)');
+  assert.equal(block.summary, 'Férias');
+  assert.equal(list.find((e) => e.start.date === '2026-12-28').summary, 'Férias (planeadas)');
+  assert.equal(list.find((e) => e.start.date === '2026-12-30').summary, 'Férias (meio dia)');
+  assert.match(list.find((e) => e.start.date === '2026-12-30').description, /manhã/);
   const withHol = G.desiredEvents(d, { years: [2026], holidays: true, holidayYears: [2026, 2027] });
   assert.equal(withHol.size, 3 + 13 + 13);
   assert.ok([...withHol.values()].filter((e) => e.transparency === 'transparent').length === 26);
@@ -220,7 +221,7 @@ await test('cleanup: 3 duplicate copies per holiday and an orphaned leave event 
   assert.equal(hols.length, 13);
   let n = 0;
   for (const h of hols) for (let i = 0; i < 3; i++) { const id = 'dup' + (n++).toString(32).padStart(4, '0'); evs.set(id, { ...h, id, ...(i === 2 ? { extendedProperties: undefined } : {}) }); } // 2 tagged + 1 untagged copy each
-  evs.set('orphan001', { id: 'orphan001', summary: 'On leave', status: 'confirmed', start: { date: '2026-11-02' }, end: { date: '2026-11-03' }, extendedProperties: { private: { app: 'holidays-pt', h: 'x' } } });
+  evs.set('orphan001', { id: 'orphan001', summary: 'Férias', status: 'confirmed', start: { date: '2026-11-02' }, end: { date: '2026-11-03' }, extendedProperties: { private: { app: 'holidays-pt', h: 'x' } } });
   evs.set('mine12345', { id: 'mine12345', summary: 'Dentist', status: 'confirmed', start: { date: '2026-12-10' }, end: { date: '2026-12-11' } });
   const r = await sync({ fetch: cal.fetch, token: 'tok', data: d, years: [2026], holidayYears: [2026], calendarId });
   assert.equal(r.deleted, 13 * 3 + 1);
@@ -254,6 +255,25 @@ await test('stored calendar gone -> a known one from an earlier run is reused in
   const r = await sync({ fetch: cal.fetch, token: 'tok', data: d, years: [2026], holidays: false, calendarId: 'gone@group.calendar.google.com', knownCalendars: ['gone@group.calendar.google.com', a] });
   assert.equal(r.calendarId, a);
   assert.equal(cal.cals.size, 1);
+});
+
+await test('events from the English version are renamed in place (same IDs, PUT, no duplicates)', async () => {
+  const cal = fakeCalendar();
+  const d = data({ '2026-12-07': { s: 'booked' }, '2026-12-30': { s: 'booked', h: 'am' } }, { municipality: 'Lisboa' });
+  const { calendarId } = await sync({ fetch: cal.fetch, token: 'tok', data: d, years: [2026], holidayYears: [2026] });
+  const evs = cal.cals.get(calendarId).events;
+  const n = cal.live(calendarId).length;
+  // what 1.0 wrote: English titles, old content hash
+  for (const e of evs.values()) { e.summary = e.transparency === 'opaque' ? 'On leave' : 'Immaculate Conception'; e.extendedProperties = { private: { app: 'holidays-pt', h: 'old' } }; }
+  cal.calls.length = 0;
+  const r = await sync({ fetch: cal.fetch, token: 'tok', data: d, years: [2026], holidayYears: [2026], calendarId });
+  assert.deepEqual([r.created, r.updated, r.deleted], [0, n, 0]);
+  assert.ok(cal.calls.filter((c) => c.startsWith('PUT')).length === n && !cal.calls.some((c) => c.startsWith('POST')));
+  const live = cal.live(calendarId);
+  assert.equal(live.length, n);
+  assert.ok(live.some((e) => e.summary === 'Férias') && live.some((e) => e.summary === 'Férias (meio dia)'));
+  assert.ok(live.some((e) => e.summary === 'Imaculada Conceição') && live.some((e) => e.summary === 'Feriado municipal – Lisboa'));
+  assert.ok(live.some((e) => e.summary === 'Dia de Portugal, de Camões e das Comunidades Portuguesas'));
 });
 
 await test('401 and offline surface as typed errors', async () => {

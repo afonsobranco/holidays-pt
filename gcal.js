@@ -4,7 +4,7 @@
    nothing needs remembering per event, and running it twice changes nothing. The calendar's own ID is the one
    thing to remember: it is handed back (onCalendar) before any event is written.
    No DOM here; tested in Node with a mocked fetch (test/gcal.test.mjs). */
-import { leaveBlocks, holidaysFor, addDays, plural, leaveTitle } from './core.js';
+import { leaveBlocks, holidaysFor, addDays, leaveTitle, leaveDescription, holidayDescription } from './core.js';
 
 const API = 'https://www.googleapis.com/calendar/v3';
 export const CAL_NAME = 'Férias & Pontes';
@@ -34,7 +34,7 @@ export function desiredEvents(data, { years, holidays = true, holidayYears = yea
       const kind = b.status === 'planned' ? 'p' : 'l';
       put(eventId(kind, b.start, b.end, b.half ? (b.half === 'am' ? 'a' : 'b') : ''), {
         summary: leaveTitle(b),
-        description: `${plural(b.cost, 'leave day')}. Added by Holidays & Long Weekends: https://afonsobranco.github.io/holidays-pt/`,
+        description: leaveDescription(b),
         start: { date: b.start }, end: { date: addDays(b.end, 1) },
         transparency: 'opaque',
         ...(b.status === 'planned' ? { colorId: '5' } : {}),
@@ -45,7 +45,7 @@ export function desiredEvents(data, { years, holidays = true, holidayYears = yea
     for (const h of holidaysFor(y, data.settings)) {
       if (h.kind === 'carnival' && !h.off) continue;
       put(eventId('h' + h.kind[0], h.date, h.date), {
-        summary: h.name, description: `${h.pt}. Public holiday in Portugal.`,
+        summary: h.name, description: holidayDescription(h),
         start: { date: h.date }, end: { date: addDays(h.date, 1) }, transparency: 'transparent',
       });
     }
@@ -96,24 +96,24 @@ export function makeClient(fetchFn, token, { sleep = defaultSleep, retries = 4, 
       let res;
       try {
         res = await fetchFn(API + path, { ...init, headers: { Authorization: 'Bearer ' + token, ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...(init.headers || {}) } });
-      } catch (e) { throw new CalendarError('offline', 'No connection'); }
+      } catch (e) { throw new CalendarError('offline', 'Sem ligação'); }
       if (res.ok || okStatuses.includes(res.status)) return res.status === 204 || init.method === 'DELETE' ? { status: res.status } : Object.assign(await res.json().catch(() => ({})), { status: res.status });
       let msg = '', reason = '';
       try { const j = (await res.json()).error || {}; msg = j.message || ''; reason = ((j.errors && j.errors[0] && j.errors[0].reason) || j.status || ''); } catch (e) { /* ignore */ }
-      if (res.status === 401) throw new CalendarError('auth', 'Google access expired', 401);
+      if (res.status === 401) throw new CalendarError('auth', 'O acesso à Google expirou', 401);
       const slowDown = res.status === 429 || (res.status === 403 && RATE.test(reason + ' ' + msg));
       if (slowDown || res.status >= 500) {
         if (attempt < retries) { await sleep(Math.min(32000, 1000 * 2 ** attempt) + Math.floor(random() * 1000)); continue; }
-        throw new CalendarError(slowDown ? 'ratelimit' : 'transient', slowDown ? 'Google asked the app to slow down' : (msg || 'Google Calendar is having trouble'), res.status);
+        throw new CalendarError(slowDown ? 'ratelimit' : 'transient', slowDown ? 'A Google pediu à app para abrandar' : (msg || 'O Google Calendar está com problemas'), res.status);
       }
-      if (res.status === 403) throw new CalendarError('forbidden', msg || 'Google Calendar refused the request', 403);
-      if (res.status === 404 || res.status === 410) throw new CalendarError('notfound', msg || 'Not found', res.status);
-      throw new CalendarError('http', msg || 'Google Calendar error ' + res.status, res.status);
+      if (res.status === 403) throw new CalendarError('forbidden', msg || 'O Google Calendar recusou o pedido', 403);
+      if (res.status === 404 || res.status === 410) throw new CalendarError('notfound', msg || 'Não encontrado', res.status);
+      throw new CalendarError('http', msg || 'Erro do Google Calendar ' + res.status, res.status);
     }
   }
   return {
     getCalendar: (id) => call(`/calendars/${encodeURIComponent(id)}`),
-    createCalendar: () => call('/calendars', { method: 'POST', body: JSON.stringify({ summary: CAL_NAME, timeZone: 'Europe/Lisbon', description: 'Leave and holidays from Holidays & Long Weekends (afonsobranco.github.io/holidays-pt). Changes made here are overwritten by the app.' }) }),
+    createCalendar: () => call('/calendars', { method: 'POST', body: JSON.stringify({ summary: CAL_NAME, timeZone: 'Europe/Lisbon', description: 'Férias e feriados da app Feriados e Pontes (afonsobranco.github.io/holidays-pt). As alterações feitas aqui são substituídas pela app.' }) }),
     /* all=false: only events this app made. all=true: every live event (used in the app's own calendars only). */
     async listEvents(calId, { all = false } = {}) {
       let items = [], pageToken = '';

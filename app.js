@@ -21,7 +21,7 @@ let calState = { status: 'off', msg: '', lastSyncAt: 0, hash: '', ...loadJSON(K.
 const TS = () => window.TunaSync && window.TunaSync.register ? window.TunaSync : null;
 let saveWarned = false;
 function save(notify = true) {
-  if (!store.set(K.data, JSON.stringify(data)) && !saveWarned) { saveWarned = true; toast("Couldn't save on this device (storage full or blocked). Export a backup."); }
+  if (!store.set(K.data, JSON.stringify(data)) && !saveWarned) { saveWarned = true; toast('Não foi possível guardar neste dispositivo (armazenamento cheio ou bloqueado). Exporte uma cópia de segurança.'); }
   if (notify) { TS()?.changed('holidays-pt'); scheduleCal(); }
 }
 const saveUI = () => store.set(K.ui, JSON.stringify({ view: ui.view, year: ui.year, month: ui.month, n: ui.n, setupDone: ui.setupDone }));
@@ -41,9 +41,9 @@ function download(name, text, type) {
 }
 function ago(ms) {
   const m = Math.round((Date.now() - ms) / 60000);
-  if (m < 1) return 'just now'; if (m < 60) return `${m} min ago`;
-  const h = Math.round(m / 60); if (h < 24) return `${h} h ago`;
-  const d = Math.round(h / 24); return d === 1 ? 'yesterday' : `${d} days ago`;
+  if (m < 1) return 'agora mesmo'; if (m < 60) return `há ${m} min`;
+  const h = Math.round(m / 60); if (h < 24) return `há ${h} h`;
+  const d = Math.round(h / 24); return d === 1 ? 'ontem' : `há ${d} dias`;
 }
 
 /* ---------- Toast + undo ---------- */
@@ -65,7 +65,7 @@ function commit(msg, fn) {
   fn();
   data = C.normData(data);
   save(); render();
-  if (msg) toast(msg, () => { data = C.normData(JSON.parse(snap)); save(); render(); toast('Undone'); });
+  if (msg) toast(msg, () => { data = C.normData(JSON.parse(snap)); save(); render(); toast('Anulado'); });
 }
 
 /* ---------- Confirm ---------- */
@@ -90,7 +90,7 @@ const effectiveTheme = () => document.documentElement.dataset.theme || (mq.match
 function paintThemeBtn() {
   const dark = effectiveTheme() === 'dark', b = $('#theme-btn');
   b.innerHTML = icon(dark ? 'sun' : 'moon');
-  b.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
+  b.setAttribute('aria-label', dark ? 'Mudar para o modo claro' : 'Mudar para o modo escuro');
   b.title = b.getAttribute('aria-label');
 }
 $('#theme-btn').addEventListener('click', () => {
@@ -125,7 +125,7 @@ function renderYearbar() {
   $('#yr-label').textContent = ui.year;
   $('#yr-today').hidden = ui.year === thisYear();
   const st = C.yearStats(data, ui.year, today());
-  $('#yr-left').innerHTML = `<b class="${st.remaining < 0 ? 'neg' : ''}">${C.fmtNum(st.remaining)} of ${C.fmtNum(st.total)}</b>leave days left${st.planned ? ` · ${C.fmtNum(st.planned)} planned` : ''}`;
+  $('#yr-left').innerHTML = `<b class="${st.remaining < 0 ? 'neg' : ''}">${C.fmtNum(st.remaining)} de ${C.fmtNum(st.total)}</b>dias de férias por gozar${st.planned ? ` · ${C.fmtNum(st.planned)} planeados` : ''}`;
   const mun = data.settings.municipality;
   $('#brand-sub').textContent = `Portugal${mun ? ' · ' + mun : ''}`;
 }
@@ -139,16 +139,16 @@ function dayInfo(d, c, sug) {
   const cls = [];
   let tag = '';
   if (C.isWeekend(d)) cls.push('we');
-  if (off.length) { cls.push('hol'); tag = 'Hol'; }
+  if (off.length) { cls.push('hol'); tag = 'Fer'; }
   else if (opt.length) cls.push('opt');
-  if (l && !free) { cls.push(l.s === 'planned' ? 'plan' : 'leave'); tag = l.h ? '½' : l.s === 'planned' ? 'Plan' : 'Off'; if (l.h) cls.push('half'); }
+  if (l && !free) { cls.push(l.s === 'planned' ? 'plan' : 'leave'); tag = l.h ? '½' : l.s === 'planned' ? 'Plan' : 'Fér'; if (l.h) cls.push('half'); }
   if (sug && sug.has(d) && !l) cls.push('sug');
   if (d === today()) cls.push('today');
   const parts = [C.fmtDay(d)];
-  for (const h of off) parts.push(`${h.name} (holiday)`);
-  for (const h of opt) parts.push(`${h.name} (optional, not a day off)`);
-  if (l && !free) parts.push(l.s === 'planned' ? 'planned leave' : 'leave booked', ...(l.h ? [l.h === 'am' ? 'morning only' : 'afternoon only'] : []));
-  if (sug && sug.has(d) && !l) parts.push('good day to bridge');
+  for (const h of off) parts.push(`${h.name} (feriado)`);
+  for (const h of opt) parts.push(`${h.name} (facultativo, sem folga)`);
+  if (l && !free) parts.push(l.s === 'planned' ? 'férias planeadas' : 'férias marcadas', ...(l.h ? [l.h === 'am' ? 'só de manhã' : 'só à tarde'] : []));
+  if (sug && sug.has(d) && !l) parts.push('bom dia para fazer ponte');
   return { cls, tag, label: parts.join(', ') };
 }
 
@@ -162,15 +162,15 @@ function renderCalendar() {
   $$('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === ui.view)));
   $('#year-view').hidden = ui.view !== 'year';
   $('#month-view').hidden = ui.view !== 'month';
-  $('#cal-tip').textContent = ui.view === 'year' ? 'Tap a month, then tap days to book leave.' : 'Tap a day, or two days for a range.';
+  $('#cal-tip').textContent = ui.view === 'year' ? 'Toque num mês e depois nos dias para marcar férias.' : 'Toque num dia, ou em dois para escolher um intervalo.';
   $('#setup-banner').hidden = !!(data.settings.municipality || data.settings.customMunicipal || ui.setupDone);
   const c = cal(), sug = suggestionDays(), t = today();
   if (ui.view === 'year') {
     let html = '';
     for (let m = 1; m <= 12; m++) {
       const n = daysWithLeave(ui.year, m, c);
-      html += `<div class="card mini"><button type="button" class="mini-h" data-month="${m}" aria-label="${C.MONTHS[m - 1]} ${ui.year}${n ? `, ${C.fmtNum(n)} leave days` : ''}: open">${C.MONTHS[m - 1]}${n ? `<small>${C.fmtNum(n)} off</small>` : ''}</button><div class="mgrid" aria-hidden="true">`;
-      html += ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((w) => `<span class="wd">${w}</span>`).join('');
+      html += `<div class="card mini"><button type="button" class="mini-h" data-month="${m}" aria-label="${C.cap(C.MONTHS[m - 1])} de ${ui.year}${n ? `, ${C.leaveDays(n)}` : ''}: abrir">${C.cap(C.MONTHS[m - 1])}${n ? `<small>${C.fmtNum(n)} fér.</small>` : ''}</button><div class="mgrid" aria-hidden="true">`;
+      html += ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'].map((w) => `<span class="wd">${w}</span>`).join('');
       const first = C.iso(ui.year, m, 1), lead = (C.dow(first) + 6) % 7;
       html += '<span></span>'.repeat(lead);
       for (let day = 1; day <= C.daysInMonth(ui.year, m); day++) {
@@ -190,8 +190,8 @@ function daysWithLeave(y, m, c) {
 }
 function renderMonth(c, sug) {
   const y = ui.year, m = ui.month;
-  let html = `<div class="month-h"><button type="button" class="icon-btn sm plain" data-mnav="-1" aria-label="Previous month">${icon('left')}</button><h2>${C.MONTHS[m - 1]} ${y}</h2><button type="button" class="icon-btn sm plain" data-mnav="1" aria-label="Next month">${icon('right')}</button></div>`;
-  html += `<div class="bgrid">` + ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((w) => `<span class="wd" aria-hidden="true">${w}</span>`).join('');
+  let html = `<div class="month-h"><button type="button" class="icon-btn sm plain" data-mnav="-1" aria-label="Mês anterior">${icon('left')}</button><h2>${C.cap(C.MONTHS[m - 1])} de ${y}</h2><button type="button" class="icon-btn sm plain" data-mnav="1" aria-label="Mês seguinte">${icon('right')}</button></div>`;
+  html += `<div class="bgrid">` + ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'].map((w) => `<span class="wd" aria-hidden="true">${w}</span>`).join('');
   const first = C.iso(y, m, 1), lead = (C.dow(first) + 6) % 7;
   html += '<span class="blank"></span>'.repeat(lead);
   const lo = sel ? (sel.a < sel.b ? sel.a : sel.b) : null, hi = sel ? (sel.a < sel.b ? sel.b : sel.a) : null;
@@ -204,10 +204,10 @@ function renderMonth(c, sug) {
   html += '</div>';
   // What's in this month
   const items = [];
-  for (const h of C.holidaysFor(y, data.settings)) if (+h.date.slice(5, 7) === m) items.push({ d: h.date, html: `<span class="nm">${esc(h.name)}${h.kind === 'municipal' || h.kind === 'carnival' || h.kind === 'regional' ? ` <span class="pill ${h.off ? 'hol' : 'opt'}">${h.kind === 'carnival' ? (h.off ? 'Day off' : 'Optional') : h.kind === 'municipal' ? 'Municipal' : 'Regional'}</span>` : ''}<small>${esc(h.pt)}${C.isWeekend(h.date) ? ' · on a weekend' : ''}</small></span>` });
-  for (const b of C.leaveBlocks(data, { year: y })) if (+b.start.slice(5, 7) === m || +b.end.slice(5, 7) === m) items.push({ d: b.start, html: `<span class="nm">${esc(C.leaveTitle(b))} <span class="pill ${b.status === 'planned' ? 'planned' : b.end < today() ? 'taken' : 'booked'}">${C.plural(b.cost, 'day')}</span><small>${esc(C.fmtRange(b.start, b.end))}</small></span>` });
+  for (const h of C.holidaysFor(y, data.settings)) if (+h.date.slice(5, 7) === m) items.push({ d: h.date, html: `<span class="nm">${esc(h.name)}${h.kind === 'municipal' || h.kind === 'carnival' || h.kind === 'regional' ? ` <span class="pill ${h.off ? 'hol' : 'opt'}">${h.kind === 'carnival' ? (h.off ? 'Folga' : 'Facultativo') : h.kind === 'municipal' ? 'Municipal' : 'Regional'}</span>` : ''}<small>${esc(h.pt)}${C.isWeekend(h.date) ? ' · ao fim de semana' : ''}</small></span>` });
+  for (const b of C.leaveBlocks(data, { year: y })) if (+b.start.slice(5, 7) === m || +b.end.slice(5, 7) === m) items.push({ d: b.start, html: `<span class="nm">${esc(C.leaveTitle(b))} <span class="pill ${b.status === 'planned' ? 'planned' : b.end < today() ? 'taken' : 'booked'}">${C.plural(b.cost, 'dia')}</span><small>${esc(C.fmtRange(b.start, b.end))}</small></span>` });
   items.sort((a, b) => (a.d < b.d ? -1 : 1));
-  html += items.length ? `<ul class="day-list">${items.map((i) => `<li><span class="dt">${esc(C.fmtDay(i.d))}</span>${i.html}</li>`).join('')}</ul>` : `<p class="hint" style="margin:12px 4px 0">No holidays or leave this month.</p>`;
+  html += items.length ? `<ul class="day-list">${items.map((i) => `<li><span class="dt">${esc(`${C.WD3[C.dow(i.d)]} ${+i.d.slice(8)}`)}</span>${i.html}</li>`).join('')}</ul>` : `<p class="hint" style="margin:12px 4px 0">Sem feriados nem férias este mês.</p>`;
   $('#month-view').innerHTML = html;
 }
 $('#year-view').addEventListener('click', (e) => {
@@ -249,21 +249,21 @@ function renderActbar() {
   let sub;
   if (!work.length) {
     const h = [...C.eachDay(lo, hi)].flatMap((d) => c.holidays(d).filter((x) => x.off).map((x) => x.name));
-    sub = h.length ? `${h[0]}: no leave needed` : 'Weekend: no leave needed';
+    sub = h.length ? `${h[0]}: não precisa de férias` : 'Fim de semana: não precisa de férias';
   } else {
     const booked = existing.filter((d) => !c.isFreeDay(d));
-    sub = `${C.plural(work.length, 'leave day')}${booked.length ? ` · ${booked.length} already booked or planned` : ''}`;
+    sub = `${C.leaveDays(work.length)}${booked.length ? ` · ${booked.length} já marcados ou planeados` : ''}`;
     const st = C.yearStats(data, +lo.slice(0, 4), today());
     const newDays = work.filter((d) => !data.leave[d] || data.leave[d].h).length;
-    if (newDays && st.remaining - newDays < 0) sub += ` · over your allowance`;
+    if (newDays && st.remaining - newDays < 0) sub += ` · acima dos dias a que tem direito`;
   }
   $('#act-sub').textContent = sub;
   let btns = '';
   if (work.length) {
-    btns += `<button type="button" class="btn ok small" data-act="booked">${icon('check')}Book</button><button type="button" class="btn small" data-act="planned">Plan</button>`;
-    if (data.settings.halfDays && work.length === 1) btns += `<button type="button" class="btn small" data-act="am" aria-label="Half day, morning">½ AM</button><button type="button" class="btn small" data-act="pm" aria-label="Half day, afternoon">½ PM</button>`;
+    btns += `<button type="button" class="btn ok small" data-act="booked">${icon('check')}Marcar</button><button type="button" class="btn small" data-act="planned">Planear</button>`;
+    if (data.settings.halfDays && work.length === 1) btns += `<button type="button" class="btn small" data-act="am" aria-label="Meio dia, de manhã">½ manhã</button><button type="button" class="btn small" data-act="pm" aria-label="Meio dia, à tarde">½ tarde</button>`;
   }
-  if (existing.length) btns += `<button type="button" class="btn small danger" data-act="remove">${icon('trash')}Remove</button>`;
+  if (existing.length) btns += `<button type="button" class="btn small danger" data-act="remove">${icon('trash')}Remover</button>`;
   $('#act-btns').innerHTML = btns;
   bar.hidden = false; document.body.classList.add('has-actbar');
 }
@@ -276,13 +276,13 @@ $('#act-btns').addEventListener('click', (e) => {
   const range = C.fmtRange(lo, hi);
   if (act === 'remove') {
     const n = [...C.eachDay(lo, hi)].filter((d) => data.leave[d]).length;
-    commit(`Removed ${C.plural(n, 'day')} · ${range}`, () => { for (const d of C.eachDay(lo, hi)) delete data.leave[d]; });
+    commit(`${n === 1 ? 'Removido 1 dia' : `Removidos ${n} dias`} · ${range}`, () => { for (const d of C.eachDay(lo, hi)) delete data.leave[d]; });
   } else if (act === 'am' || act === 'pm') {
-    commit(`Half day (${act === 'am' ? 'morning' : 'afternoon'}) · ${C.fmtDay(work[0])}`, () => { data.leave[work[0]] = { s: (data.leave[work[0]] || {}).s || 'booked', h: act }; });
+    commit(`Meio dia (${act === 'am' ? 'manhã' : 'tarde'}) · ${C.fmtDay(work[0])}`, () => { data.leave[work[0]] = { s: (data.leave[work[0]] || {}).s || 'booked', h: act }; });
   } else {
-    commit(`${act === 'planned' ? 'Planned' : 'Booked'} ${C.plural(work.length, 'leave day')} · ${range}`, () => { for (const d of work) data.leave[d] = { s: act }; });
+    commit(`${(act === 'planned' ? 'Planead' : 'Marcad') + (work.length === 1 ? 'o' : 'os')} ${C.leaveDays(work.length)} · ${range}`, () => { for (const d of work) data.leave[d] = { s: act }; });
     const st = C.yearStats(data, +lo.slice(0, 4), today());
-    if (st.remainingIfPlanned < 0) setTimeout(() => toast(`Heads up: that's ${C.fmtNum(-st.remainingIfPlanned)} more than your allowance for ${lo.slice(0, 4)}`), 1800);
+    if (st.remainingIfPlanned < 0) setTimeout(() => toast(`Atenção: são mais ${C.fmtNum(-st.remainingIfPlanned)} do que os dias a que tem direito em ${lo.slice(0, 4)}`), 1800);
   }
   setSel(null);
 });
@@ -292,30 +292,30 @@ addEventListener('keydown', (e) => { if (e.key === 'Escape' && sel && !document.
 function ideaRow(b, c) {
   const names = [...new Set(b.holidays.map((h) => h.name))].slice(0, 2).join(', ');
   return `<li><div class="idea">
-    <div class="ratio" aria-hidden="true"><b>${b.length}</b><span>for ${C.fmtNum(b.cost)}</span></div>
-    <div class="idea-main"><b>Take ${esc(C.fmtLeaveDays(b.leaveDays, c.isFreeDay))}</b><span>${b.length} days off: ${esc(C.fmtRange(b.start, b.end))}</span>${names ? `<span>${esc(names)}</span>` : ''}</div>
-    <div class="idea-acts"><button type="button" class="btn small" data-plan="${b.leaveDays.join(',')}" aria-label="Plan ${esc(C.fmtLeaveDays(b.leaveDays, c.isFreeDay))} as leave">Plan</button><button type="button" class="btn small ghost" data-show="${b.start}|${b.end}" aria-label="Show ${esc(C.fmtRange(b.start, b.end))} on the calendar">Show</button></div>
+    <div class="ratio" aria-hidden="true"><b>${b.length}</b><span>por ${C.fmtNum(b.cost)}</span></div>
+    <div class="idea-main"><b>Tirar ${esc(C.fmtLeaveDays(b.leaveDays, c.isFreeDay))}</b><span>${b.length} dias de folga: ${esc(C.fmtRange(b.start, b.end))}</span>${names ? `<span>${esc(names)}</span>` : ''}</div>
+    <div class="idea-acts"><button type="button" class="btn small" data-plan="${b.leaveDays.join(',')}" aria-label="Planear férias: ${esc(C.fmtLeaveDays(b.leaveDays, c.isFreeDay))}">Planear</button><button type="button" class="btn small ghost" data-show="${b.start}|${b.end}" aria-label="Ver ${esc(C.fmtRange(b.start, b.end))} no calendário">Ver</button></div>
   </div></li>`;
 }
 function renderIdeas() {
   const c = cal(), t = today();
   const past = ui.year < thisYear();
   const best = past ? [] : C.bestBridges(ui.year, data.settings, data.leave, { today: t, limit: 12 });
-  $('#ideas-count').textContent = best.length ? C.plural(best.length, "idea") : '';
-  $('#ideas-intro').textContent = past ? `${ui.year} is over. Pick this year or next with the arrows above.`
-    : `Leave days that join a holiday to a weekend, best value first. Counts weekends, holidays${data.settings.municipality && data.settings.municipalOff ? ` (including ${data.settings.municipality}'s)` : ''} and the leave you've already booked or planned${ui.year === thisYear() ? '; past days are skipped' : ''}.`;
-  $('#ideas-list').innerHTML = best.length ? best.map((b) => ideaRow(b, c)).join('') : (past ? '' : '<li class="hint" style="padding:8px 0">No bridges left this year with up to 4 leave days.</li>');
+  $('#ideas-count').textContent = best.length ? C.plural(best.length, 'ideia') : '';
+  $('#ideas-intro').textContent = past ? `${ui.year} já passou. Escolha este ano ou o próximo com as setas acima.`
+    : `Dias de férias que juntam um feriado a um fim de semana, primeiro os que rendem mais. Conta os fins de semana, os feriados${data.settings.municipality && data.settings.municipalOff ? ` (incluindo o de ${data.settings.municipality})` : ''} e as férias que já marcou ou planeou${ui.year === thisYear() ? '; os dias que já passaram ficam de fora' : ''}.`;
+  $('#ideas-list').innerHTML = best.length ? best.map((b) => ideaRow(b, c)).join('') : (past ? '' : '<li class="hint" style="padding:8px 0">Já não há pontes este ano com até 4 dias de férias.</li>');
   const n = Math.max(1, Math.min(60, +ui.n || 5));
   $('#n-days').value = n;
   const longest = past ? [] : C.longestBreaks(ui.year, n, data.settings, data.leave, { today: t, limit: 3 });
-  $('#longest-list').innerHTML = longest.length ? longest.map((b) => ideaRow(b, c)).join('') : '<li class="hint" style="padding:8px 0">Nothing found for that many days.</li>';
+  $('#longest-list').innerHTML = longest.length ? longest.map((b) => ideaRow(b, c)).join('') : '<li class="hint" style="padding:8px 0">Nada encontrado com esse número de dias.</li>';
 }
 $('#n-days').addEventListener('input', (e) => { const v = Math.floor(+e.target.value); if (v >= 1 && v <= 60) { ui.n = v; saveUI(); renderIdeas(); } });
 $('#view-ideas').addEventListener('click', (e) => {
   const p = e.target.closest('[data-plan]');
   if (p) {
     const days = p.dataset.plan.split(',');
-    commit(`Planned ${C.plural(days.length, 'leave day')} · ${C.fmtLeaveDays(days, cal().isFreeDay)}`, () => { for (const d of days) if (!data.leave[d]) data.leave[d] = { s: 'planned' }; });
+    commit(`${days.length === 1 ? 'Planeado' : 'Planeados'} ${C.leaveDays(days.length)} · ${C.fmtLeaveDays(days, cal().isFreeDay)}`, () => { for (const d of days) if (!data.leave[d]) data.leave[d] = { s: 'planned' }; });
     return;
   }
   const s = e.target.closest('[data-show]');
@@ -331,10 +331,10 @@ $('#view-ideas').addEventListener('click', (e) => {
 function renderLeave() {
   const st = C.yearStats(data, ui.year, today());
   $('#kpis').innerHTML = `
-    <div class="kpi main"><div class="lbl">Left</div><div class="val${st.remaining < 0 ? ' neg' : ''}">${C.fmtNum(st.remaining)}</div><div class="sub">of ${C.fmtNum(st.total)}${st.carry ? ` (incl. ${C.fmtNum(st.carry)} carried)` : ''}</div></div>
-    <div class="kpi"><div class="lbl">Taken</div><div class="val">${C.fmtNum(st.taken)}</div><div class="sub">days used so far</div></div>
-    <div class="kpi"><div class="lbl">Booked</div><div class="val">${C.fmtNum(st.booked)}</div><div class="sub">coming up</div></div>
-    <div class="kpi"><div class="lbl">Planned</div><div class="val">${C.fmtNum(st.planned)}</div><div class="sub">${st.planned ? `${C.fmtNum(st.remainingIfPlanned)} left after` : 'tentative'}</div></div>`;
+    <div class="kpi main"><div class="lbl">Por gozar</div><div class="val${st.remaining < 0 ? ' neg' : ''}">${C.fmtNum(st.remaining)}</div><div class="sub">de ${C.fmtNum(st.total)}${st.carry ? ` (inclui ${C.fmtNum(st.carry)} transitados)` : ''}</div></div>
+    <div class="kpi"><div class="lbl">Gozados</div><div class="val">${C.fmtNum(st.taken)}</div><div class="sub">dias já usados</div></div>
+    <div class="kpi"><div class="lbl">Marcados</div><div class="val">${C.fmtNum(st.booked)}</div><div class="sub">ainda por vir</div></div>
+    <div class="kpi"><div class="lbl">Planeados</div><div class="val">${C.fmtNum(st.planned)}</div><div class="sub">${st.planned ? `ficam ${C.fmtNum(st.remainingIfPlanned)} depois` : 'provisórios'}</div></div>`;
   $('#allow-year').textContent = ui.year;
   const yr = data.years[ui.year] || {};
   if (document.activeElement !== $('#y-allow')) { $('#y-allow').value = yr.allowance ?? ''; $('#y-allow').placeholder = data.settings.allowance; }
@@ -343,28 +343,28 @@ function renderLeave() {
   $('#leave-bar').innerHTML = `<span class="t" style="width:${w(st.taken)}"></span><span class="b" style="width:${w(st.booked)}"></span><span class="p" style="width:${w(st.planned)}"></span>`;
 
   const blocks = C.leaveBlocks(data, { year: ui.year });
-  $('#blocks-count').textContent = blocks.length ? C.plural(st.used + st.planned, 'day') : '';
+  $('#blocks-count').textContent = blocks.length ? C.plural(st.used + st.planned, 'dia') : '';
   $('#blocks').innerHTML = blocks.length ? blocks.map((b) => {
     const { d, m } = C.parseISO(b.start);
     const status = b.status === 'planned' ? 'planned' : b.end < today() ? 'taken' : 'booked';
     return `<li class="row"><div class="dt"><b>${d}</b><span>${C.MON3[m - 1]}</span></div>
-      <div class="row-main"><span class="nm">${esc(C.fmtRange(b.start, b.end))}</span><span class="meta"><span class="pill ${status}">${status[0].toUpperCase() + status.slice(1)}</span> ${b.cost ? C.plural(b.cost, 'leave day') : 'no leave used'}${b.half ? ` · ${b.half === 'am' ? 'morning' : 'afternoon'}` : ''}</span></div>
+      <div class="row-main"><span class="nm">${esc(C.fmtRange(b.start, b.end))}</span><span class="meta"><span class="pill ${status}">${({ planned: 'Planeadas', taken: 'Gozadas', booked: 'Marcadas' })[status]}</span> ${b.cost ? C.leaveDays(b.cost) : 'sem gastar férias'}${b.half ? ` · ${C.halfLabel(b.half)}` : ''}</span></div>
       <div class="row-acts">
-        <button type="button" class="icon-btn sm plain" data-swap="${b.days.join(',')}" aria-label="${b.status === 'planned' ? 'Mark as booked' : 'Mark as planned'}: ${esc(C.fmtRange(b.start, b.end))}" title="${b.status === 'planned' ? 'Mark as booked' : 'Mark as planned'}">${icon(b.status === 'planned' ? 'check' : 'swap')}</button>
-        <button type="button" class="icon-btn sm plain" data-del="${b.days.join(',')}" aria-label="Remove ${esc(C.fmtRange(b.start, b.end))}" title="Remove">${icon('trash')}</button>
+        <button type="button" class="icon-btn sm plain" data-swap="${b.days.join(',')}" aria-label="${b.status === 'planned' ? 'Passar a marcadas' : 'Passar a planeadas'}: ${esc(C.fmtRange(b.start, b.end))}" title="${b.status === 'planned' ? 'Passar a marcadas' : 'Passar a planeadas'}">${icon(b.status === 'planned' ? 'check' : 'swap')}</button>
+        <button type="button" class="icon-btn sm plain" data-del="${b.days.join(',')}" aria-label="Remover ${esc(C.fmtRange(b.start, b.end))}" title="Remover">${icon('trash')}</button>
       </div></li>`;
-  }).join('') : `<li class="hint" style="padding:6px 0 2px">No leave in ${ui.year} yet. Book days in the Calendar, or plan one of the long-weekend ideas.</li>`;
+  }).join('') : `<li class="hint" style="padding:6px 0 2px">Ainda não há férias em ${ui.year}. Marque dias no Calendário ou planeie uma das pontes sugeridas.</li>`;
 
   $('#hol-list').innerHTML = C.holidaysFor(ui.year, data.settings).map((h) => {
     const { d, m } = C.parseISO(h.date);
-    const pill = h.kind === 'national' ? '' : `<span class="pill ${h.off ? 'hol' : 'opt'}">${h.kind === 'carnival' ? (h.off ? 'Day off' : 'Optional') : h.kind === 'municipal' ? (h.off ? 'Municipal' : 'Municipal, not off') : 'Regional'}</span> `;
-    return `<li class="row"><div class="dt"><b>${d}</b><span>${C.MON3[m - 1]}</span></div><div class="row-main"><span class="nm">${esc(h.name)}</span><span class="meta">${pill}${C.WD3[C.dow(h.date)]}${C.isWeekend(h.date) ? ' · weekend' : ''} · ${esc(h.pt)}</span></div></li>`;
+    const pill = h.kind === 'national' ? '' : `<span class="pill ${h.off ? 'hol' : 'opt'}">${h.kind === 'carnival' ? (h.off ? 'Folga' : 'Facultativo') : h.kind === 'municipal' ? (h.off ? 'Municipal' : 'Municipal, sem folga') : 'Regional'}</span> `;
+    return `<li class="row"><div class="dt"><b>${d}</b><span>${C.MON3[m - 1]}</span></div><div class="row-main"><span class="nm">${esc(h.name)}</span><span class="meta">${pill}${C.WD3[C.dow(h.date)]}${C.isWeekend(h.date) ? ' · fim de semana' : ''} · ${esc(h.pt)}</span></div></li>`;
   }).join('');
 }
 function yearField(key, el) {
   el.addEventListener('change', () => {
     const v = el.value.trim();
-    commit(`${key === 'allowance' ? 'Allowance' : 'Carried-over days'} for ${ui.year} saved`, () => {
+    commit(`${key === 'allowance' ? 'Dias de férias' : 'Dias transitados'} de ${ui.year} guardados`, () => {
       const y = data.years[ui.year] = { ...(data.years[ui.year] || {}) };
       if (v === '' || !Number.isFinite(+v)) delete y[key]; else y[key] = Math.round(+v * 2) / 2;
     });
@@ -376,21 +376,21 @@ $('#blocks').addEventListener('click', (e) => {
   const s = e.target.closest('[data-swap]'), d = e.target.closest('[data-del]');
   if (s) {
     const days = s.dataset.swap.split(','); const to = data.leave[days[0]].s === 'planned' ? 'booked' : 'planned';
-    commit(`Marked as ${to}`, () => { for (const x of days) data.leave[x] = { ...data.leave[x], s: to }; });
+    commit(`Passou a ${to === 'planned' ? 'planeadas' : 'marcadas'}`, () => { for (const x of days) data.leave[x] = { ...data.leave[x], s: to }; });
   } else if (d) {
     const days = d.dataset.del.split(',');
-    commit(`Removed ${C.fmtRange(days[0], days[days.length - 1])}`, () => { for (const x of days) delete data.leave[x]; });
+    commit(`Removido: ${C.fmtRange(days[0], days[days.length - 1])}`, () => { for (const x of days) delete data.leave[x]; });
   }
 });
 $('#ics-btn').addEventListener('click', () => {
-  download(`holidays-${ui.year}.ics`, C.buildICS(data, { years: [ui.year], holidays: true }), 'text/calendar');
-  toast(`Calendar file for ${ui.year} downloaded`);
+  download(`feriados-${ui.year}.ics`, C.buildICS(data, { years: [ui.year], holidays: true }), 'text/calendar');
+  toast(`Ficheiro de calendário de ${ui.year} transferido`);
 });
 
 /* ---------- Settings ---------- */
 $('#mun-list').innerHTML = C.ALL_MUNICIPALITY_NAMES.map((n) => `<option value="${esc(n)}"></option>`).join('');
-$('#s-custom-d').innerHTML = '<option value="">Usual date</option>' + Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('');
-$('#s-custom-m').innerHTML = '<option value="">Month</option>' + C.MONTHS.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('');
+$('#s-custom-d').innerHTML = '<option value="">Data habitual</option>' + Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('');
+$('#s-custom-m').innerHTML = '<option value="">Mês</option>' + C.MONTHS.map((m, i) => `<option value="${i + 1}">${C.cap(m)}</option>`).join('');
 const matchMun = (v) => { const s = v.trim().toLowerCase(); return C.ALL_MUNICIPALITY_NAMES.find((n) => n.toLowerCase() === s) || null; };
 
 function renderSettings() {
@@ -398,10 +398,10 @@ function renderSettings() {
   if (document.activeElement !== $('#s-mun')) $('#s-mun').value = s.municipality;
   const mun = C.findMunicipality(s.municipality);
   let info = '';
-  if (s.customMunicipal) { const dt = C.ruleDate(s.customMunicipal, ui.year); info = `Custom date: ${C.ruleLabel(s.customMunicipal)}${dt ? ` · ${ui.year}: ${C.fmtDay(dt)}` : ''}`; }
+  if (s.customMunicipal) { const dt = C.ruleDate(s.customMunicipal, ui.year); info = `Data escolhida: ${C.ruleLabel(s.customMunicipal)}${dt ? ` · ${ui.year}: ${C.fmtDay(dt)}` : ''}`; }
   else if (mun) { const dt = C.ruleDate(mun.rule, ui.year); info = `${mun.title} · ${C.ruleLabel(mun.rule)} · ${ui.year}: ${C.fmtDay(dt)}`; }
-  else if (s.municipality) info = `No confirmed date for ${s.municipality}: set it below.`;
-  else info = 'Adds your municipal holiday to the calendar.';
+  else if (s.municipality) info = `Não há data confirmada para ${s.municipality}: escolha-a abaixo.`;
+  else info = 'Junta o feriado do seu concelho ao calendário.';
   $('#s-mun-info').textContent = info;
   $('#s-custom-d').value = s.customMunicipal ? s.customMunicipal.d : '';
   $('#s-custom-m').value = s.customMunicipal ? s.customMunicipal.m : '';
@@ -415,29 +415,29 @@ function renderSettings() {
 }
 function setMunicipality(v, input) {
   const name = v.trim() ? matchMun(v) : '';
-  if (name === null) { toast('Pick a municipality from the list'); input.value = data.settings.municipality; return false; }
+  if (name === null) { toast('Escolha um concelho da lista'); input.value = data.settings.municipality; return false; }
   if (name === data.settings.municipality) return true;
-  commit(name ? `Municipality: ${name}` : 'Municipality cleared', () => { data.settings.municipality = name; data.settings.customMunicipal = null; });
+  commit(name ? `Concelho: ${name}` : 'Concelho removido', () => { data.settings.municipality = name; data.settings.customMunicipal = null; });
   return true;
 }
 $('#s-mun').addEventListener('change', (e) => setMunicipality(e.target.value, e.target));
 function setCustom() {
   const d = +$('#s-custom-d').value, m = +$('#s-custom-m').value;
-  if (!d && !m) { if (data.settings.customMunicipal) commit('Back to the usual municipal date', () => { data.settings.customMunicipal = null; }); return; }
+  if (!d && !m) { if (data.settings.customMunicipal) commit('Voltou à data habitual do feriado municipal', () => { data.settings.customMunicipal = null; }); return; }
   if (!d || !m) return; // wait for both
-  if (d > C.daysInMonth(2028, m)) { toast("That date doesn't exist"); return; }
-  commit(`Municipal holiday set to ${d} ${C.MONTHS[m - 1]}`, () => { data.settings.customMunicipal = { m, d }; });
+  if (d > C.daysInMonth(2028, m)) { toast('Essa data não existe'); return; }
+  commit(`Feriado municipal a ${d} de ${C.MONTHS[m - 1]}`, () => { data.settings.customMunicipal = { m, d }; });
 }
 $('#s-custom-d').addEventListener('change', setCustom);
 $('#s-custom-m').addEventListener('change', setCustom);
-$('#s-region').addEventListener('change', (e) => commit(`Region: ${C.REGIONS[e.target.value]}`, () => { data.settings.region = e.target.value; }));
-$('#s-mun-off').addEventListener('change', (e) => commit(e.target.checked ? 'Municipal holiday counts as a day off' : "Municipal holiday isn't a day off", () => { data.settings.municipalOff = e.target.checked; }));
-$('#s-carn').addEventListener('change', (e) => commit(e.target.checked ? 'Carnival counts as a day off' : "Carnival isn't a day off", () => { data.settings.carnivalOff = e.target.checked; }));
+$('#s-region').addEventListener('change', (e) => commit(`Região: ${C.REGIONS[e.target.value]}`, () => { data.settings.region = e.target.value; }));
+$('#s-mun-off').addEventListener('change', (e) => commit(e.target.checked ? 'O feriado municipal conta como folga' : 'O feriado municipal não é folga', () => { data.settings.municipalOff = e.target.checked; }));
+$('#s-carn').addEventListener('change', (e) => commit(e.target.checked ? 'O Carnaval conta como folga' : 'O Carnaval não é folga', () => { data.settings.carnivalOff = e.target.checked; }));
 $('#s-half').addEventListener('change', (e) => commit(null, () => { data.settings.halfDays = e.target.checked; }));
 $('#s-allow').addEventListener('change', (e) => {
   const v = +e.target.value;
   if (!Number.isFinite(v) || v < 0 || v > 99) { e.target.value = data.settings.allowance; return; }
-  commit(`Default allowance: ${C.fmtNum(v)} days`, () => { data.settings.allowance = Math.round(v * 2) / 2; });
+  commit(`Dias de férias por ano: ${C.fmtNum(v)}`, () => { data.settings.allowance = Math.round(v * 2) / 2; });
 });
 $('#setup-save').addEventListener('click', () => { if (setMunicipality($('#setup-mun').value, $('#setup-mun'))) { ui.setupDone = true; saveUI(); render(); } });
 $('#setup-mun').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#setup-save').click(); });
@@ -445,9 +445,9 @@ $('#setup-skip').addEventListener('click', () => { ui.setupDone = true; saveUI()
 
 /* Backup */
 $('#export-json').addEventListener('click', () => {
-  download(`holidays-pt-backup-${today()}.json`, C.backupJSON(data), 'application/json');
+  download(`feriados-e-pontes-copia-${today()}.json`, C.backupJSON(data), 'application/json');
   store.set(K.backup, String(Date.now()));
-  toast('Backup downloaded');
+  toast('Cópia de segurança transferida');
 });
 $('#import-json').addEventListener('click', () => $('#import-file').click());
 $('#import-file').addEventListener('change', async (e) => {
@@ -455,24 +455,24 @@ $('#import-file').addEventListener('change', async (e) => {
   if (!f) return;
   try {
     const next = C.parseBackup(await f.text());
-    const r = await confirmBox('Replace with this backup?', `The backup has ${C.summarize(next)}. It replaces what's in the app now (you can undo right after).`, 'Replace');
-    if (r && r.ok) commit('Backup imported', () => { data = next; });
+    const r = await confirmBox('Substituir por esta cópia?', `A cópia tem ${C.summarize(next)}. Substitui o que está agora na app (pode anular logo a seguir).`, 'Substituir');
+    if (r && r.ok) commit('Cópia de segurança importada', () => { data = next; });
   } catch (err) { toast(err.message); }
 });
 $('#wipe').addEventListener('click', async () => {
-  const r = await confirmBox('Delete everything?', 'Removes your leave, allowance and settings from this device. If Drive sync is on, the Drive copy is updated too. Export a backup first if unsure.', 'Delete everything', { danger: true });
-  if (r && r.ok) commit('Everything deleted', () => { const keep = data.settings.gcal; data = C.emptyData(); data.settings.gcal = keep; });
+  const r = await confirmBox('Apagar tudo?', 'Apaga as suas férias, os dias a que tem direito e as definições deste dispositivo. Se a sincronização com o Drive estiver ligada, a cópia no Drive também é atualizada. Na dúvida, exporte primeiro uma cópia de segurança.', 'Apagar tudo', { danger: true });
+  if (r && r.ok) commit('Tudo apagado', () => { const keep = data.settings.gcal; data = C.emptyData(); data.settings.gcal = keep; });
 });
 $('#info-btn').addEventListener('click', () => $('#info-dlg').showModal());
 $('#info-btn2').addEventListener('click', () => $('#info-dlg').showModal());
-$('#drive-btn').addEventListener('click', () => { if (TS()) TS().open('holidays-pt'); else toast("Sync couldn't load (offline?). Try again later."); });
+$('#drive-btn').addEventListener('click', () => { if (TS()) TS().open('holidays-pt'); else toast('Não foi possível carregar a sincronização (sem ligação?). Tente mais tarde.'); });
 
 function renderDrive() {
   const t = $('#drive-btn-text');
-  if (!TS()) { t.textContent = 'Sync unavailable (offline)'; return; }
+  if (!TS()) { t.textContent = 'Sincronização indisponível (sem ligação)'; return; }
   const s = TS().status('holidays-pt');
-  const map = { unconfigured: "Sync isn't set up yet", off: 'Connect Google Drive', connecting: 'Connecting…', syncing: 'Syncing…', pending: 'Saving…', offline: 'Offline: will sync later', paused: 'Resume sync', conflict: 'Choose which version to keep', error: 'Sync error: details' };
-  t.textContent = map[s.state] || (s.connected ? `Synced${s.lastSyncAt ? ' ' + ago(s.lastSyncAt) : ''} · settings` : 'Connect Google Drive');
+  const map = { unconfigured: 'A sincronização ainda não está configurada', off: 'Ligar ao Google Drive', connecting: 'A ligar…', syncing: 'A sincronizar…', pending: 'A guardar…', offline: 'Sem ligação: sincroniza mais tarde', paused: 'Retomar sincronização', conflict: 'Escolher a versão a manter', error: 'Erro de sincronização: ver detalhes' };
+  t.textContent = map[s.state] || (s.connected ? `Sincronizado${s.lastSyncAt ? ' ' + ago(s.lastSyncAt) : ''} · definições` : 'Ligar ao Google Drive');
 }
 
 /* ---------- Google Calendar ---------- */
@@ -483,7 +483,7 @@ const calYears = () => {
   for (const d of Object.keys(data.leave)) ys.add(+d.slice(0, 4));
   return [...ys].sort();
 };
-const calHash = () => JSON.stringify(['v2', data.leave, data.settings.municipality, data.settings.customMunicipal, data.settings.municipalOff, data.settings.carnivalOff, data.settings.region, data.settings.gcal.holidays, thisYear()]);
+const calHash = () => JSON.stringify(['v3', data.leave, data.settings.municipality, data.settings.customMunicipal, data.settings.municipalOff, data.settings.carnivalOff, data.settings.region, data.settings.gcal.holidays, thisYear()]);
 function setCal(status, msg = '') { calState.status = status; calState.msg = msg; renderGcal(); }
 
 function scheduleCal(delay = 1500) {
@@ -531,7 +531,7 @@ async function syncCal({ force = false } = {}) {
         rememberCalendar(r.calendarId, r.calendars);
         calState.hash = h; calState.lastSyncAt = Date.now(); saveCal();
         calRetryN = 0; clearTimeout(calRetryTimer);
-        const parts = [r.created && `${r.created} added`, r.updated && `${r.updated} updated`, r.deleted && `${r.deleted} removed`, r.removedCalendars.length && `${C.plural(r.removedCalendars.length, 'duplicate calendar')} deleted`].filter(Boolean);
+        const parts = [r.created && `${r.created} ${r.created === 1 ? 'adicionado' : 'adicionados'}`, r.updated && `${r.updated} ${r.updated === 1 ? 'atualizado' : 'atualizados'}`, r.deleted && `${r.deleted} ${r.deleted === 1 ? 'removido' : 'removidos'}`, r.removedCalendars.length && C.plural(r.removedCalendars.length, 'calendário duplicado apagado', 'calendários duplicados apagados')].filter(Boolean);
         setCal('ok', parts.join(', '));
         force = false;
       } while (calAgain);
@@ -542,7 +542,7 @@ async function syncCal({ force = false } = {}) {
         const wait = Math.min(15 * 60e3, 60e3 * 2 ** calRetryN++);
         clearTimeout(calRetryTimer); calRetryTimer = setTimeout(() => syncCal({ force: true }), wait);
         setCal('retry', `${Math.round(wait / 60e3)} min`);
-      } else setCal('error', e.message || 'Something went wrong');
+      } else setCal('error', e.message || 'Algo correu mal');
     }
   }).finally(() => { calRunning = null; });
   return calRunning;
@@ -550,7 +550,7 @@ async function syncCal({ force = false } = {}) {
 
 async function connectCalendar() {
   const ts = TS(); if (!ts) return;
-  setCal('syncing', 'Connecting…');
+  setCal('syncing', 'A ligar…');
   store.set(K.calConnecting, String(Date.now())); // survives the redirect on iPhone/iPad
   let token = null;
   try { token = await ts.getAccessToken([CAL_SCOPE], { interactive: true }); }
@@ -561,7 +561,7 @@ async function connectCalendar() {
 }
 function finishConnect() {
   store.del(K.calConnecting);
-  if (!data.settings.gcal.on) commit('Google Calendar connected', () => { data.settings.gcal.on = true; });
+  if (!data.settings.gcal.on) commit('Google Calendar ligado', () => { data.settings.gcal.on = true; });
   syncCal({ force: true });
 }
 /* After a redirect sign-in (iPhone/iPad), the module stores the token while starting up; finish here. */
@@ -572,15 +572,15 @@ function checkPendingConnect() {
   if (ts.hasScopes([CAL_SCOPE], 'holidays-pt')) finishConnect();
 }
 async function disconnectCalendar() {
-  const r = await confirmBox('Disconnect Google Calendar?', 'The app stops updating your calendar.', 'Disconnect', { check: 'Also delete the “Férias & Pontes” calendar from Google Calendar' });
+  const r = await confirmBox('Desligar o Google Calendar?', 'A app deixa de atualizar o seu calendário.', 'Desligar', { check: 'Apagar também o calendário “Férias & Pontes” do Google Calendar' });
   if (!r || !r.ok) return;
   if (r.checked && data.settings.gcal.calendarId) {
     const token = TS() && await TS().getAccessToken([CAL_SCOPE], { interactive: false });
-    if (!token) { toast('Resume the calendar connection first, then delete'); return; }
+    if (!token) { toast('Retome primeiro a ligação ao calendário e depois apague'); return; }
     try { const api = G.makeClient((...a) => fetch(...a), token); for (const id of uniq([data.settings.gcal.calendarId, ...(data.settings.gcal.calendars || []), calState.calendarId, ...(calState.calendars || [])])) await api.deleteCalendar(id); }
-    catch (e) { toast("Couldn't delete the calendar: " + e.message); return; }
+    catch (e) { toast('Não foi possível apagar o calendário: ' + e.message); return; }
   }
-  commit('Google Calendar disconnected', () => { data.settings.gcal.on = false; if (r.checked) { data.settings.gcal.calendarId = ''; data.settings.gcal.calendars = []; } });
+  commit('Google Calendar desligado', () => { data.settings.gcal.on = false; if (r.checked) { data.settings.gcal.calendarId = ''; data.settings.gcal.calendars = []; } });
   if (r.checked) { calState.calendarId = ''; calState.calendars = []; }
   calState.hash = ''; saveCal(); setCal('off');
 }
@@ -589,21 +589,21 @@ function renderGcal() {
   const g = data.settings.gcal, ts = TS();
   $('#gcal-hol').checked = g.holidays;
   const line = $('#gcal-status'); let tone = '', text = '', btns = '';
-  if (!ts) { text = "Google sign-in couldn't load (offline?). Use the .ics export meanwhile."; }
-  else if (!ts.isConfigured()) { text = "Google sync isn't set up yet. Use the .ics export meanwhile."; btns = `<button type="button" class="btn primary" disabled>Connect Google Calendar</button>`; }
+  if (!ts) { text = 'Não foi possível carregar o início de sessão da Google (sem ligação?). Entretanto, use a exportação .ics.'; }
+  else if (!ts.isConfigured()) { text = 'A sincronização com a Google ainda não está configurada. Entretanto, use a exportação .ics.'; btns = `<button type="button" class="btn primary" disabled>Ligar ao Google Calendar</button>`; }
   else if (!g.on) {
-    text = calState.status === 'syncing' ? 'Connecting…' : calState.msg ? `Not connected: ${calState.msg}` : 'Not connected';
-    btns = `<button type="button" class="btn primary" data-gcal="connect"${navigator.onLine ? '' : ' disabled'}>${icon('cal')}Connect Google Calendar</button>`;
+    text = calState.status === 'syncing' ? 'A ligar…' : calState.msg ? `Não ligado: ${calState.msg}` : 'Não ligado';
+    btns = `<button type="button" class="btn primary" data-gcal="connect"${navigator.onLine ? '' : ' disabled'}>${icon('cal')}Ligar ao Google Calendar</button>`;
   } else {
     const s = calState.status;
-    if (s === 'syncing') { tone = 'ok'; text = calState.msg || 'Updating your calendar…'; }
-    else if (s === 'paused') { tone = 'warn'; text = 'Google access expired. Tap Resume to update the calendar.'; btns += `<button type="button" class="btn primary" data-gcal="resume">Resume</button>`; }
-    else if (s === 'offline') { tone = 'warn'; text = "Offline: the calendar updates when you're back online."; }
-    else if (s === 'retry') { tone = 'warn'; text = `Google asked the app to slow down. Will retry in about ${calState.msg}; your changes are kept.`; }
-    else if (s === 'error') { tone = 'err'; text = `Couldn't update: ${calState.msg}`; btns += `<button type="button" class="btn primary" data-gcal="sync">Try again</button>`; }
-    else { tone = 'ok'; text = `“${G.CAL_NAME}” is up to date${calState.lastSyncAt ? ` · ${ago(calState.lastSyncAt)}` : ''}${calState.msg ? ` (${calState.msg})` : ''}`; }
-    if (s !== 'error' && s !== 'paused') btns += `<button type="button" class="btn" data-gcal="sync"${navigator.onLine && s !== 'syncing' ? '' : ' disabled'}>Update now</button>`;
-    btns += `<button type="button" class="btn" data-gcal="disconnect">Disconnect</button>`;
+    if (s === 'syncing') { tone = 'ok'; text = calState.msg || 'A atualizar o seu calendário…'; }
+    else if (s === 'paused') { tone = 'warn'; text = 'O acesso à Google expirou. Toque em Retomar para atualizar o calendário.'; btns += `<button type="button" class="btn primary" data-gcal="resume">Retomar</button>`; }
+    else if (s === 'offline') { tone = 'warn'; text = 'Sem ligação: o calendário é atualizado quando voltar a ter rede.'; }
+    else if (s === 'retry') { tone = 'warn'; text = `A Google pediu à app para abrandar. Vai tentar de novo daqui a cerca de ${calState.msg}; as suas alterações ficam guardadas.`; }
+    else if (s === 'error') { tone = 'err'; text = `Não foi possível atualizar: ${calState.msg}`; btns += `<button type="button" class="btn primary" data-gcal="sync">Tentar de novo</button>`; }
+    else { tone = 'ok'; text = `“${G.CAL_NAME}” está atualizado${calState.lastSyncAt ? ` · ${ago(calState.lastSyncAt)}` : ''}${calState.msg ? ` (${calState.msg})` : ''}`; }
+    if (s !== 'error' && s !== 'paused') btns += `<button type="button" class="btn" data-gcal="sync"${navigator.onLine && s !== 'syncing' ? '' : ' disabled'}>Atualizar agora</button>`;
+    btns += `<button type="button" class="btn" data-gcal="disconnect">Desligar</button>`;
   }
   line.className = 'status-line ' + tone;
   $('#gcal-status-text').textContent = text;
@@ -616,7 +616,7 @@ $('#gcal-actions').addEventListener('click', (e) => {
   else if (a === 'sync') syncCal({ force: true });
   else if (a === 'disconnect') disconnectCalendar();
 });
-$('#gcal-hol').addEventListener('change', (e) => commit(e.target.checked ? 'Holidays will be added to the calendar' : 'Holidays will be left out of the calendar', () => { data.settings.gcal.holidays = e.target.checked; }));
+$('#gcal-hol').addEventListener('change', (e) => commit(e.target.checked ? 'Os feriados vão ser juntados ao calendário' : 'Os feriados ficam fora do calendário', () => { data.settings.gcal.holidays = e.target.checked; }));
 
 /* ---------- Render ---------- */
 function render() {
@@ -632,7 +632,7 @@ function render() {
 function registerSync() {
   const ts = TS(); if (!ts) return;
   ts.register({
-    app: 'holidays-pt', title: 'Holidays & Long Weekends', schemaVersion: 1,
+    app: 'holidays-pt', title: 'Feriados e Pontes', schemaVersion: 1, locale: 'pt-PT',
     exportData: async () => JSON.parse(JSON.stringify(data)),
     importData: async (d) => { data = d ? C.normData(d) : C.emptyData(); save(false); render(); scheduleCal(500); },
     clearData: async () => { data = C.emptyData(); save(false); render(); },

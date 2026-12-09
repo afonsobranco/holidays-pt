@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="pt-PT">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Holidays & Long Weekends</title>
-  <meta name="description" content="Portugal's public holidays plus your municipal holiday, the best long weekends (pontes) for your leave, a leave tracker and Google Calendar sync.">
+  <title>Feriados e Pontes</title>
+  <meta name="description" content="Feriados de Portugal com o feriado do seu concelho, as melhores pontes para as suas férias, registo de férias e sincronização com o Google Calendar.">
   <meta name="theme-color" content="#fbf6f3" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#16110f" media="(prefers-color-scheme: dark)">
   <link rel="manifest" href="manifest.webmanifest">
@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Holidays">
+  <meta name="apple-mobile-web-app-title" content="Feriados">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <script>
     // Saved theme before first paint (keys are prefixed: the origin is shared with the other tools).
@@ -207,7 +207,7 @@
     .day-list { list-style: none; margin: 12px 0 0; padding: 0; }
     .day-list li { display: flex; gap: 10px; align-items: baseline; padding: 7px 4px; font-size: 14px; }
     .day-list li + li { border-top: 1px solid var(--border); }
-    .day-list .dt { width: 78px; flex: none; color: var(--muted); font-weight: 600; font-size: 13px; }
+    .day-list .dt { width: 58px; flex: none; color: var(--muted); font-weight: 600; font-size: 13px; }
     .day-list .nm { flex: 1; min-width: 0; }
     .day-list small { color: var(--faint); display: block; font-size: 12px; }
 
@@ -219,6 +219,7 @@
     .actbar .what span { font-size: 13px; color: var(--muted); }
     .actbar .btn-row { margin-top: 8px; }
     .actbar .btn-row .btn { flex: 1 1 auto; }
+    @media (max-width: 420px) { .actbar .btn-row { gap: 6px; } .actbar .btn-row .btn.small { padding: 0 7px; gap: 4px; } .actbar .btn-row .btn.small .i { width: 16px; height: 16px; } }
 
     /* Ideas */
     .ideas { list-style: none; margin: 0; padding: 0; }
@@ -340,210 +341,210 @@
       <div class="brand">
         <img src="icons/favicon.svg" alt="" width="36" height="36">
         <div>
-          <h1>Holidays &amp; Long Weekends</h1>
+          <h1>Feriados e Pontes</h1>
           <p id="brand-sub">Portugal</p>
         </div>
       </div>
-      <nav class="top-tabs" aria-label="Sections">
-        <button type="button" data-tab="calendar">Calendar</button>
-        <button type="button" data-tab="ideas">Long weekends</button>
-        <button type="button" data-tab="leave">Leave</button>
-        <button type="button" data-tab="settings">Settings</button>
+      <nav class="top-tabs" aria-label="Secções">
+        <button type="button" data-tab="calendar">Calendário</button>
+        <button type="button" data-tab="ideas">Pontes</button>
+        <button type="button" data-tab="leave">Férias</button>
+        <button type="button" data-tab="settings">Definições</button>
       </nav>
       <span data-tuna-sync></span>
-      <a class="icon-btn hub-link" href="https://afonsobranco.github.io/" title="All tools" aria-label="All tools"><svg class="i" aria-hidden="true"><use href="#i-grid"/></svg><span>All tools</span></a>
-      <button type="button" class="icon-btn" id="theme-btn" aria-label="Switch to dark mode" title="Switch theme"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg></button>
+      <a class="icon-btn hub-link" href="https://afonsobranco.github.io/" title="Todas as ferramentas" aria-label="Todas as ferramentas"><svg class="i" aria-hidden="true"><use href="#i-grid"/></svg><span>Todas as ferramentas</span></a>
+      <button type="button" class="icon-btn" id="theme-btn" aria-label="Mudar para o modo escuro" title="Mudar de tema"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg></button>
     </header>
 
     <div class="yearbar" id="yearbar">
       <div class="yr">
-        <button type="button" class="icon-btn sm plain" id="yr-prev" aria-label="Previous year"><svg class="i" aria-hidden="true"><use href="#i-left"/></svg></button>
+        <button type="button" class="icon-btn sm plain" id="yr-prev" aria-label="Ano anterior"><svg class="i" aria-hidden="true"><use href="#i-left"/></svg></button>
         <b id="yr-label" aria-live="polite">2026</b>
-        <button type="button" class="icon-btn sm plain" id="yr-next" aria-label="Next year"><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></button>
+        <button type="button" class="icon-btn sm plain" id="yr-next" aria-label="Ano seguinte"><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></button>
       </div>
-      <button type="button" class="btn ghost small" id="yr-today" hidden>This year</button>
+      <button type="button" class="btn ghost small" id="yr-today" hidden>Este ano</button>
       <div class="left" id="yr-left"></div>
     </div>
 
     <main>
-      <!-- Calendar -->
+      <!-- Calendário -->
       <section id="view-calendar" aria-labelledby="cal-h">
-        <h2 id="cal-h" class="sr-only">Calendar</h2>
+        <h2 id="cal-h" class="sr-only">Calendário</h2>
         <div id="setup-banner" class="card card-pad" style="margin-bottom:12px" hidden>
-          <div class="card-h"><h2>Where do you work?</h2></div>
-          <p class="hint">Pick your municipality to add its municipal holiday. You can change it any time in Settings.</p>
+          <div class="card-h"><h2>Onde trabalha?</h2></div>
+          <p class="hint">Escolha o seu concelho para juntar o feriado municipal. Pode mudá-lo quando quiser nas Definições.</p>
           <div class="frow">
-            <div><label class="sr-only" for="setup-mun">Municipality</label><input class="field" id="setup-mun" list="mun-list" placeholder="e.g. Lisboa" autocomplete="off"></div>
-            <div class="btn-row"><button type="button" class="btn primary" id="setup-save" style="flex:1">Save</button><button type="button" class="btn ghost" id="setup-skip">Skip</button></div>
+            <div><label class="sr-only" for="setup-mun">Concelho</label><input class="field" id="setup-mun" list="mun-list" placeholder="p. ex. Lisboa" autocomplete="off"></div>
+            <div class="btn-row"><button type="button" class="btn primary" id="setup-save" style="flex:1">Guardar</button><button type="button" class="btn ghost" id="setup-skip">Agora não</button></div>
           </div>
         </div>
         <div class="cal-tools">
-          <div class="seg" role="group" aria-label="Calendar view">
-            <button type="button" data-view="year" aria-pressed="true">Year</button>
-            <button type="button" data-view="month" aria-pressed="false">Month</button>
+          <div class="seg" role="group" aria-label="Vista do calendário">
+            <button type="button" data-view="year" aria-pressed="true">Ano</button>
+            <button type="button" data-view="month" aria-pressed="false">Mês</button>
           </div>
-          <span class="hint small" id="cal-tip">Tap a month, then tap days to book leave.</span>
+          <span class="hint small" id="cal-tip">Toque num mês e depois nos dias para marcar férias.</span>
         </div>
         <div id="year-view" class="months"></div>
         <div id="month-view" class="card month-card" hidden></div>
         <div class="legend" aria-hidden="true">
-          <span><i class="lg-hol"></i>Holiday</span><span><i class="lg-leave"></i>Leave</span><span><i class="lg-plan"></i>Planned</span>
-          <span><i class="lg-opt"></i>Optional (not off)</span><span><i class="lg-sug"></i>Good bridge</span><span><i class="lg-we"></i>Weekend</span>
+          <span><i class="lg-hol"></i>Feriado</span><span><i class="lg-leave"></i>Férias</span><span><i class="lg-plan"></i>Planeadas</span>
+          <span><i class="lg-opt"></i>Facultativo (sem folga)</span><span><i class="lg-sug"></i>Boa ponte</span><span><i class="lg-we"></i>Fim de semana</span>
         </div>
       </section>
 
-      <!-- Long weekends -->
+      <!-- Pontes -->
       <section id="view-ideas" class="stack" aria-labelledby="ideas-h" hidden>
-        <h2 id="ideas-h" class="sr-only">Long weekends</h2>
+        <h2 id="ideas-h" class="sr-only">Pontes</h2>
         <div class="card card-pad">
-          <div class="card-h"><h2>Best uses of your leave</h2><span class="aside" id="ideas-count"></span></div>
+          <div class="card-h"><h2>Melhores pontes</h2><span class="aside" id="ideas-count"></span></div>
           <p class="hint" id="ideas-intro"></p>
           <ul class="ideas" id="ideas-list"></ul>
         </div>
         <div class="card card-pad">
-          <div class="card-h"><h2>Longest break for…</h2></div>
+          <div class="card-h"><h2>Maior pausa com…</h2></div>
           <div class="nrow">
-            <label class="sr-only" for="n-days">Leave days</label>
+            <label class="sr-only" for="n-days">Dias de férias</label>
             <input class="field" id="n-days" type="number" inputmode="numeric" min="1" max="60" value="5">
-            <span class="hint">leave days</span>
+            <span class="hint">dias de férias</span>
           </div>
           <ul class="ideas" id="longest-list" style="margin-top:6px"></ul>
         </div>
       </section>
 
-      <!-- Leave -->
+      <!-- Férias -->
       <section id="view-leave" class="stack" aria-labelledby="leave-h" hidden>
-        <h2 id="leave-h" class="sr-only">Leave</h2>
+        <h2 id="leave-h" class="sr-only">Férias</h2>
         <div class="card kpis" id="kpis"></div>
         <div class="card card-pad">
-          <div class="card-h"><h2>Allowance</h2><span class="aside" id="allow-year"></span></div>
-          <div class="set-line"><label class="nm" for="y-allow">Leave days this year<small>Usually 22 working days</small></label><input class="field" id="y-allow" type="number" inputmode="decimal" min="0" max="99" step="0.5"></div>
-          <div class="set-line"><label class="nm" for="y-carry">Carried over<small>Unused days from last year</small></label><input class="field" id="y-carry" type="number" inputmode="decimal" min="-99" max="99" step="0.5"></div>
+          <div class="card-h"><h2>Dias a que tem direito</h2><span class="aside" id="allow-year"></span></div>
+          <div class="set-line"><label class="nm" for="y-allow">Dias de férias este ano<small>Normalmente 22 dias úteis</small></label><input class="field" id="y-allow" type="number" inputmode="decimal" min="0" max="99" step="0.5"></div>
+          <div class="set-line"><label class="nm" for="y-carry">Transitados<small>Dias por gozar do ano anterior</small></label><input class="field" id="y-carry" type="number" inputmode="decimal" min="-99" max="99" step="0.5"></div>
           <div class="bar" id="leave-bar" aria-hidden="true"></div>
         </div>
         <div class="card card-pad">
-          <div class="card-h"><h2>Your leave</h2><span class="aside" id="blocks-count"></span></div>
+          <div class="card-h"><h2>As suas férias</h2><span class="aside" id="blocks-count"></span></div>
           <ul class="rows" id="blocks"></ul>
         </div>
         <div class="card card-pad">
-          <div class="card-h"><h2>Holidays</h2><button type="button" class="btn small ghost" id="info-btn2"><svg class="i" aria-hidden="true"><use href="#i-info"/></svg>Sources</button></div>
+          <div class="card-h"><h2>Feriados</h2><button type="button" class="btn small ghost" id="info-btn2"><svg class="i" aria-hidden="true"><use href="#i-info"/></svg>Fontes</button></div>
           <ul class="rows" id="hol-list"></ul>
-          <div class="btn-row grow" style="margin-top:12px"><button type="button" class="btn" id="ics-btn"><svg class="i" aria-hidden="true"><use href="#i-cal"/></svg>Export to calendar (.ics)</button></div>
+          <div class="btn-row grow" style="margin-top:12px"><button type="button" class="btn" id="ics-btn"><svg class="i" aria-hidden="true"><use href="#i-cal"/></svg>Exportar para o calendário (.ics)</button></div>
         </div>
       </section>
 
-      <!-- Settings -->
+      <!-- Definições -->
       <section id="view-settings" class="stack" aria-labelledby="settings-h" hidden>
-        <h2 id="settings-h" class="sr-only">Settings</h2>
+        <h2 id="settings-h" class="sr-only">Definições</h2>
         <div class="card card-pad">
-          <div class="card-h"><h2>Where you work</h2></div>
+          <div class="card-h"><h2>Onde trabalha</h2></div>
           <div class="fgroup">
-            <label class="label" for="s-mun">Municipality</label>
-            <input class="field" id="s-mun" list="mun-list" placeholder="Type to search 308 municipalities" autocomplete="off">
+            <label class="label" for="s-mun">Concelho</label>
+            <input class="field" id="s-mun" list="mun-list" placeholder="Escreva para procurar entre 308 concelhos" autocomplete="off">
             <datalist id="mun-list"></datalist>
             <div class="fhint" id="s-mun-info"></div>
           </div>
           <div class="fgroup">
-            <span class="label" id="s-custom-lbl">Municipal holiday date</span>
+            <span class="label" id="s-custom-lbl">Data do feriado municipal</span>
             <div class="frow" role="group" aria-labelledby="s-custom-lbl">
-              <select class="field" id="s-custom-d" aria-label="Day"></select>
-              <select class="field" id="s-custom-m" aria-label="Month"></select>
+              <select class="field" id="s-custom-d" aria-label="Dia"></select>
+              <select class="field" id="s-custom-m" aria-label="Mês"></select>
             </div>
-            <div class="fhint">Leave on “Usual date” unless your council has changed it (or isn't in the list).</div>
+            <div class="fhint">Deixe em “Data habitual”, a não ser que a sua câmara a tenha mudado (ou não esteja na lista).</div>
           </div>
           <div class="fgroup">
-            <label class="label" for="s-region">Region</label>
-            <select class="field" id="s-region"><option value="continente">Mainland Portugal</option><option value="acores">Azores (adds Azores Day)</option><option value="madeira">Madeira (adds 1 July and 26 December)</option></select>
+            <label class="label" for="s-region">Região</label>
+            <select class="field" id="s-region"><option value="continente">Portugal continental</option><option value="acores">Açores (junta o Dia dos Açores)</option><option value="madeira">Madeira (junta 1 de julho e 26 de dezembro)</option></select>
           </div>
           <div style="margin-top:6px">
-            <label class="switch"><span class="txt">Municipal holiday is a day off<small>It's optional by law (Código do Trabalho, art. 235), but most employers give it</small></span><input type="checkbox" id="s-mun-off"></label>
-            <label class="switch"><span class="txt">Carnival is a day off<small>Shrove Tuesday isn't a public holiday, only a common tolerance</small></span><input type="checkbox" id="s-carn"></label>
-            <label class="switch"><span class="txt">Allow half days<small>Book a morning or afternoon off</small></span><input type="checkbox" id="s-half"></label>
+            <label class="switch"><span class="txt">Feriado municipal é dia de folga<small>É facultativo por lei (Código do Trabalho, art. 235.º), mas a maioria dos empregadores dá-o</small></span><input type="checkbox" id="s-mun-off"></label>
+            <label class="switch"><span class="txt">Carnaval é dia de folga<small>A terça-feira de Carnaval não é feriado obrigatório, só uma tolerância habitual</small></span><input type="checkbox" id="s-carn"></label>
+            <label class="switch"><span class="txt">Permitir meios dias<small>Marcar uma manhã ou uma tarde de folga</small></span><input type="checkbox" id="s-half"></label>
           </div>
-          <div class="set-line" style="border-top:1px solid var(--border)"><label class="nm" for="s-allow">Default yearly allowance<small>Working days of leave, per year</small></label><input class="field" id="s-allow" type="number" inputmode="decimal" min="0" max="99" step="0.5"></div>
+          <div class="set-line" style="border-top:1px solid var(--border)"><label class="nm" for="s-allow">Dias de férias por ano<small>Dias úteis, valor por omissão para cada ano</small></label><input class="field" id="s-allow" type="number" inputmode="decimal" min="0" max="99" step="0.5"></div>
         </div>
 
         <div class="card card-pad" id="gcal-card">
           <div class="card-h"><h2>Google Calendar</h2></div>
           <div class="status-line" id="gcal-status"><span class="dot"></span><span id="gcal-status-text"></span></div>
-          <p class="hint" id="gcal-intro">Puts your leave in a calendar of its own, “Férias &amp; Pontes”, in your Google Calendar and keeps it up to date as you book, move or cancel days. The app can only see and change that one calendar.</p>
-          <label class="switch" id="gcal-hol-row"><span class="txt">Also add the holidays<small>This year's and next year's, shown as free time</small></span><input type="checkbox" id="gcal-hol"></label>
+          <p class="hint" id="gcal-intro">Põe as suas férias num calendário próprio, “Férias &amp; Pontes”, no seu Google Calendar e mantém-no atualizado quando marca, muda ou cancela dias. A app só consegue ver e alterar esse calendário.</p>
+          <label class="switch" id="gcal-hol-row"><span class="txt">Juntar também os feriados<small>Deste ano e do próximo, como tempo livre</small></span><input type="checkbox" id="gcal-hol"></label>
           <div class="btn-row grow" id="gcal-actions"></div>
         </div>
 
         <div class="card card-pad">
-          <div class="card-h"><h2>Sync with Google Drive</h2></div>
-          <p class="hint">Keep this app's data in your own Google Drive so it survives reinstalling or a new phone, and stays the same on your devices.</p>
-          <div class="btn-row grow"><button type="button" class="btn" id="drive-btn"><svg class="i" aria-hidden="true"><use href="#i-cloud"/></svg><span id="drive-btn-text">Sync settings</span></button></div>
+          <div class="card-h"><h2>Sincronizar com o Google Drive</h2></div>
+          <p class="hint">Guarde os dados desta app no seu Google Drive para não os perder ao reinstalar ou mudar de telemóvel, e para os ter iguais em todos os seus dispositivos.</p>
+          <div class="btn-row grow"><button type="button" class="btn" id="drive-btn"><svg class="i" aria-hidden="true"><use href="#i-cloud"/></svg><span id="drive-btn-text">Definições de sincronização</span></button></div>
         </div>
 
         <div class="card card-pad">
-          <div class="card-h"><h2>Backup</h2></div>
-          <p class="hint">Your plans live in this browser (and in your Drive if you turn on sync). Export a backup to keep a copy or move it by hand.</p>
+          <div class="card-h"><h2>Cópia de segurança</h2></div>
+          <p class="hint">Os seus planos ficam neste navegador (e no seu Drive, se ligar a sincronização). Exporte uma cópia de segurança para a guardar ou passar à mão para outro dispositivo.</p>
           <div class="btn-row grow">
-            <button type="button" class="btn" id="export-json"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>Export backup</button>
-            <button type="button" class="btn" id="import-json"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>Import backup</button>
+            <button type="button" class="btn" id="export-json"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>Exportar cópia</button>
+            <button type="button" class="btn" id="import-json"><svg class="i" aria-hidden="true"><use href="#i-upload"/></svg>Importar cópia</button>
           </div>
           <input type="file" id="import-file" accept="application/json,.json" hidden>
         </div>
 
         <div class="card card-pad">
           <div class="btn-row grow">
-            <button type="button" class="btn" id="info-btn"><svg class="i" aria-hidden="true"><use href="#i-info"/></svg>About the holidays</button>
-            <button type="button" class="btn danger" id="wipe"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg>Delete everything</button>
+            <button type="button" class="btn" id="info-btn"><svg class="i" aria-hidden="true"><use href="#i-info"/></svg>Sobre os feriados</button>
+            <button type="button" class="btn danger" id="wipe"><svg class="i" aria-hidden="true"><use href="#i-trash"/></svg>Apagar tudo</button>
           </div>
         </div>
-        <p class="hint small" style="text-align:center;margin:18px 8px 0"><svg class="i" aria-hidden="true" style="width:14px;height:14px;vertical-align:-2px"><use href="#i-lock"/></svg> No accounts or tracking. Network calls only go to Google, and only if you connect Drive or Calendar.</p>
+        <p class="hint small" style="text-align:center;margin:18px 8px 0"><svg class="i" aria-hidden="true" style="width:14px;height:14px;vertical-align:-2px"><use href="#i-lock"/></svg> Sem contas nem rastreio. A app só comunica com a Google, e só se ligar o Drive ou o Calendar.</p>
       </section>
     </main>
   </div>
 
-  <div class="actbar" id="actbar" role="region" aria-label="Selected days" hidden>
+  <div class="actbar" id="actbar" role="region" aria-label="Dias selecionados" hidden>
     <div class="row1">
       <div class="what"><b id="act-title"></b><span id="act-sub"></span></div>
-      <button type="button" class="icon-btn sm plain" id="act-close" aria-label="Clear selection"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+      <button type="button" class="icon-btn sm plain" id="act-close" aria-label="Limpar seleção"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
     </div>
     <div class="btn-row" id="act-btns"></div>
   </div>
 
-  <nav class="tabbar" aria-label="Sections">
-    <button type="button" data-tab="calendar"><svg class="i" aria-hidden="true"><use href="#i-cal"/></svg>Calendar</button>
-    <button type="button" data-tab="ideas"><svg class="i" aria-hidden="true"><use href="#i-bridge"/></svg>Ideas</button>
-    <button type="button" data-tab="leave"><svg class="i" aria-hidden="true"><use href="#i-bag"/></svg>Leave</button>
-    <button type="button" data-tab="settings"><svg class="i" aria-hidden="true"><use href="#i-gear"/></svg>Settings</button>
+  <nav class="tabbar" aria-label="Secções">
+    <button type="button" data-tab="calendar"><svg class="i" aria-hidden="true"><use href="#i-cal"/></svg>Calendário</button>
+    <button type="button" data-tab="ideas"><svg class="i" aria-hidden="true"><use href="#i-bridge"/></svg>Pontes</button>
+    <button type="button" data-tab="leave"><svg class="i" aria-hidden="true"><use href="#i-bag"/></svg>Férias</button>
+    <button type="button" data-tab="settings"><svg class="i" aria-hidden="true"><use href="#i-gear"/></svg>Definições</button>
   </nav>
 
-  <!-- About / sources -->
+  <!-- Sobre / fontes -->
   <dialog id="info-dlg" aria-labelledby="info-title">
-    <div class="dlg-head"><h2 id="info-title">About the holidays</h2><button type="button" class="icon-btn plain" data-close aria-label="Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+    <div class="dlg-head"><h2 id="info-title">Sobre os feriados</h2><button type="button" class="icon-btn plain" data-close aria-label="Fechar"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button></div>
     <div class="dlg-body">
-      <h3>National holidays</h3>
-      <p>Portugal has 13 mandatory public holidays, listed in article 234 of the Labour Code (<i>Código do Trabalho</i>, Lei n.º 7/2009), as restored by Lei n.º 8/2016: 1 January, Good Friday, Easter Sunday, 25 April, 1 May, Corpus Christi, 10 June, 15 August, 5 October, 1 November, 1 December, 8 December and 25 December. Good Friday can be observed on another day of local significance around Easter.</p>
-      <p>Easter Sunday is worked out with the Gregorian computus; Good Friday is 2 days before and Corpus Christi 60 days after.</p>
-      <h3>Optional holidays</h3>
-      <p>Article 235 lets employers and collective agreements also observe <b>Carnival Tuesday</b> (47 days before Easter) and the <b>municipal holiday</b>. They're not mandatory, so the app lets you say whether you get them off.</p>
-      <h3>Municipal holidays</h3>
-      <p>Each of the 308 municipalities has one. Dates come from Wikipedia (pt), “Feriados em Portugal”, section <i>Feriados municipais</i>, read on 9 December 2026, and cover 305 municipalities. No confirmed date was found for Carrazeda de Ansiães, Lajes das Flores and Serpa: pick “custom date” for those. Councils can change their holiday, so check with yours if in doubt.</p>
-      <h3>Regional holidays</h3>
-      <p>The Azores add Azores Day (Whit Monday, 50 days after Easter); Madeira adds Madeira Day (1 July) and 26 December.</p>
-      <h3>Sources</h3>
+      <h3>Feriados nacionais</h3>
+      <p>Portugal tem 13 feriados obrigatórios, enumerados no artigo 234.º do Código do Trabalho (Lei n.º 7/2009), na redação dada pela Lei n.º 8/2016: 1 de janeiro, Sexta-Feira Santa, Domingo de Páscoa, 25 de abril, 1 de maio, Corpo de Deus, 10 de junho, 15 de agosto, 5 de outubro, 1 de novembro, 1 de dezembro, 8 de dezembro e 25 de dezembro. A Sexta-Feira Santa pode ser gozada noutro dia com significado local no período da Páscoa.</p>
+      <p>O Domingo de Páscoa é calculado com o cômputo gregoriano; a Sexta-Feira Santa é 2 dias antes e o Corpo de Deus 60 dias depois.</p>
+      <h3>Feriados facultativos</h3>
+      <p>O artigo 235.º permite que empregadores e convenções coletivas observem também a <b>terça-feira de Carnaval</b> (47 dias antes da Páscoa) e o <b>feriado municipal</b>. Não são obrigatórios, por isso a app deixa-o indicar se tem folga nesses dias.</p>
+      <h3>Feriados municipais</h3>
+      <p>Cada um dos 308 concelhos tem o seu. As datas vêm da Wikipédia (pt), “Feriados em Portugal”, secção <i>Feriados municipais</i>, consultada a 9 de dezembro de 2026, e cobrem 305 concelhos. Não foi encontrada uma data confirmada para Carrazeda de Ansiães, Lajes das Flores e Serpa: escolha a data à mão nesses casos. As câmaras podem mudar o seu feriado; na dúvida, confirme com a sua.</p>
+      <h3>Feriados regionais</h3>
+      <p>Os Açores juntam o Dia dos Açores (segunda-feira do Espírito Santo, 50 dias depois da Páscoa); a Madeira junta o Dia da Região Autónoma da Madeira (1 de julho) e o dia 26 de dezembro.</p>
+      <h3>Fontes</h3>
       <ul>
-        <li><a href="https://diariodarepublica.pt/dr/legislacao-consolidada/lei/2009-34546475" target="_blank" rel="noopener">Código do Trabalho, Lei n.º 7/2009 (Diário da República)</a>, art. 234–236</li>
-        <li>Lei n.º 8/2016, de 1 de abril (restored Corpus Christi, 5 October, 1 November and 1 December)</li>
-        <li><a href="https://pt.wikipedia.org/wiki/Feriados_em_Portugal#Feriados_municipais" target="_blank" rel="noopener">Feriados em Portugal (Wikipedia)</a>, read 2026-12-09</li>
+        <li><a href="https://diariodarepublica.pt/dr/legislacao-consolidada/lei/2009-34546475" target="_blank" rel="noopener">Código do Trabalho, Lei n.º 7/2009 (Diário da República)</a>, art. 234.º a 236.º</li>
+        <li>Lei n.º 8/2016, de 1 de abril (repôs o Corpo de Deus, o 5 de outubro, o 1 de novembro e o 1 de dezembro)</li>
+        <li><a href="https://pt.wikipedia.org/wiki/Feriados_em_Portugal#Feriados_municipais" target="_blank" rel="noopener">Feriados em Portugal (Wikipédia)</a>, consultada a 2026-12-09</li>
       </ul>
-      <p class="hint small">This tool helps you plan; your employer's calendar and your contract decide.</p>
+      <p class="hint small">Esta ferramenta ajuda a planear; quem decide é o calendário da sua entidade empregadora e o seu contrato.</p>
     </div>
   </dialog>
 
-  <!-- Confirm -->
+  <!-- Confirmar -->
   <dialog id="confirm-dlg" class="small" aria-labelledby="cf-title" aria-describedby="cf-text">
     <div class="dlg-head"><h2 id="cf-title"></h2></div>
     <div class="dlg-body"><p id="cf-text" style="margin:0"></p><label class="switch" id="cf-check-row" hidden><span class="txt" id="cf-check-text"></span><input type="checkbox" id="cf-check"></label></div>
-    <div class="dlg-foot"><button type="button" class="btn ghost" id="cf-no">Cancel</button><button type="button" class="btn primary" id="cf-yes"></button></div>
+    <div class="dlg-foot"><button type="button" class="btn ghost" id="cf-no">Cancelar</button><button type="button" class="btn primary" id="cf-yes"></button></div>
   </dialog>
 
-  <div class="toast" id="toast" role="status" aria-live="polite" hidden><span id="toast-text"></span><button type="button" id="toast-btn" hidden>Undo</button></div>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden><span id="toast-text"></span><button type="button" id="toast-btn" hidden>Anular</button></div>
 
   <script src="/sync/v1/tuna-sync.js" data-app="holidays-pt" defer></script>
   <script type="module" src="app.js"></script>

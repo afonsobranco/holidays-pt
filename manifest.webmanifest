@@ -1,7 +1,7 @@
 {
-  "name": "Holidays & Long Weekends",
-  "short_name": "Holidays",
-  "description": "Portugal's public and municipal holidays, the best long weekends for your leave, a leave tracker and Google Calendar sync.",
+  "name": "Feriados e Pontes",
+  "short_name": "Feriados",
+  "description": "Feriados de Portugal, incluindo o do seu concelho, as melhores pontes para as suas férias, registo de férias e sincronização com o Google Calendar.",
   "id": "./",
   "start_url": "./",
   "scope": "./",
@@ -9,15 +9,58 @@
   "orientation": "any",
   "background_color": "#fbf6f3",
   "theme_color": "#e07a5f",
-  "categories": ["productivity", "utilities", "lifestyle"],
+  "categories": [
+    "productivity",
+    "utilities",
+    "lifestyle"
+  ],
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
-    { "src": "icons/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icons/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
   ],
   "shortcuts": [
-    { "name": "Long weekends", "url": "./#ideas", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "My leave", "url": "./#leave", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
-  ]
+    {
+      "name": "Pontes",
+      "url": "./#ideas",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "As minhas férias",
+      "url": "./#leave",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ],
+  "lang": "pt-PT",
+  "dir": "ltr"
 }

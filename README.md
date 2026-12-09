@@ -1,4 +1,6 @@
-# Holidays & Long Weekends
+# Feriados e Pontes
+
+The app is in European Portuguese only (pt-PT: interface, dates, `.ics` export and Google Calendar events), with no language toggle. This README stays in English.
 
 Portugal's public holidays, including your municipality's, plus the best ways to turn a few leave days into long weekends. It also tracks your leave.
 
