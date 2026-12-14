@@ -57,7 +57,7 @@ function toast(msg, undo) {
   btn.onclick = undo ? () => { el.hidden = true; undo(); } : null;
   el.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.hidden = true; }, undo ? 6500 : 3200);
+  toastTimer = setTimeout(() => { el.hidden = true; }, undo ? 5000 : 4000);
 }
 /* Every change goes through commit(): snapshot, change, save, render, and offer Undo. */
 function commit(msg, fn) {
@@ -105,6 +105,7 @@ mq.addEventListener?.('change', paintThemeBtn);
 const TABS = ['calendar', 'ideas', 'leave', 'settings'];
 function setTab(tab, fromHash) {
   ui.tab = TABS.includes(tab) ? tab : 'calendar';
+  $('#toast').hidden = true; clearTimeout(toastTimer);
   for (const t of TABS) $(`#view-${t}`).hidden = t !== ui.tab;
   $$('[data-tab]').forEach((b) => { if (b.dataset.tab === ui.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   $('#yearbar').hidden = ui.tab === 'settings';
@@ -112,6 +113,7 @@ function setTab(tab, fromHash) {
   if (ui.tab === 'settings') { const ts = TS(); if (ts && ts.preload) ts.preload(); } // Google's script ready before a Connect tap (popup blockers)
   if (!fromHash) history.replaceState(null, '', ui.tab === 'calendar' ? location.pathname + location.search : '#' + ui.tab);
   window.scrollTo(0, 0);
+  if (ui.tab === 'calendar' && !fromHash) focusCurrentMonth();
 }
 $$('[data-tab]').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
 addEventListener('hashchange', () => setTab(location.hash.slice(1), true));
@@ -120,7 +122,15 @@ addEventListener('hashchange', () => setTab(location.hash.slice(1), true));
 function setYear(y) { ui.year = Math.max(2000, Math.min(2100, y)); setSel(null); saveUI(); render(); }
 $('#yr-prev').addEventListener('click', () => setYear(ui.year - 1));
 $('#yr-next').addEventListener('click', () => setYear(ui.year + 1));
-$('#yr-today').addEventListener('click', () => { ui.month = +today().slice(5, 7); setYear(thisYear()); });
+$('#yr-today').addEventListener('click', () => { ui.month = +today().slice(5, 7); setYear(thisYear()); focusCurrentMonth(); });
+/* The year grid opens on the current month: scroll it into view if it isn't already. */
+function focusCurrentMonth() {
+  if (ui.tab !== 'calendar' || ui.view !== 'year' || ui.year !== thisYear()) return;
+  const el = document.querySelector(`#year-view .mini[data-m="${+today().slice(5, 7)}"]`);
+  if (!el) return;
+  const r = el.getBoundingClientRect(), tb = document.querySelector('.tabbar'), bottom = innerHeight - (tb && getComputedStyle(tb).display !== 'none' ? tb.offsetHeight : 0);
+  if (r.top < 0 || r.bottom > bottom) el.scrollIntoView({ block: 'center', behavior: 'auto' });
+}
 function renderYearbar() {
   $('#yr-label').textContent = ui.year;
   $('#yr-today').hidden = ui.year === thisYear();
@@ -139,7 +149,7 @@ function dayInfo(d, c, sug) {
   const cls = [];
   let tag = '';
   if (C.isWeekend(d)) cls.push('we');
-  if (off.length) { cls.push('hol'); tag = 'Fer'; }
+  if (off.length) { cls.push('hol'); tag = '★'; }
   else if (opt.length) cls.push('opt');
   if (l && !free) { cls.push(l.s === 'planned' ? 'plan' : 'leave'); tag = l.h ? '½' : l.s === 'planned' ? 'Plan' : 'Fér'; if (l.h) cls.push('half'); }
   if (sug && sug.has(d) && !l) cls.push('sug');
@@ -169,7 +179,8 @@ function renderCalendar() {
     let html = '';
     for (let m = 1; m <= 12; m++) {
       const n = daysWithLeave(ui.year, m, c);
-      html += `<div class="card mini"><button type="button" class="mini-h" data-month="${m}" aria-label="${C.cap(C.MONTHS[m - 1])} de ${ui.year}${n ? `, ${C.leaveDays(n)}` : ''}: abrir">${C.cap(C.MONTHS[m - 1])}${n ? `<small>${C.fmtNum(n)} fér.</small>` : ''}</button><div class="mgrid" aria-hidden="true">`;
+      const isCur = ui.year === thisYear() && m === +t.slice(5, 7);
+      html += `<div class="card mini${isCur ? ' cur' : ''}" data-m="${m}"><button type="button" class="mini-h" data-month="${m}" aria-label="${C.cap(C.MONTHS[m - 1])} de ${ui.year}${n ? `, ${C.leaveDays(n)}` : ''}: abrir">${C.cap(C.MONTHS[m - 1])}${n ? `<small>${C.fmtNum(n)} fér.</small>` : ''}</button><div class="mgrid" aria-hidden="true">`;
       html += ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'].map((w) => `<span class="wd">${w}</span>`).join('');
       const first = C.iso(ui.year, m, 1), lead = (C.dow(first) + 6) % 7;
       html += '<span></span>'.repeat(lead);
@@ -199,7 +210,7 @@ function renderMonth(c, sug) {
     const d = C.iso(y, m, day), info = dayInfo(d, c, sug);
     const isSel = sel && d >= lo && d <= hi;
     if (isSel) info.cls.push('sel');
-    html += `<button type="button" class="d ${info.cls.join(' ')}" data-d="${d}" aria-pressed="${!!isSel}" aria-label="${esc(info.label)}"><span>${day}</span>${info.tag ? `<span class="tag" aria-hidden="true">${info.tag}</span>` : ''}</button>`;
+    html += `<button type="button" class="d ${info.cls.join(' ')}" data-d="${d}" aria-pressed="${!!isSel}" aria-label="${esc(info.label)}"><span>${day}</span>${info.tag ? `<span class="tag${info.tag === '★' ? ' star' : ''}" aria-hidden="true">${info.tag}</span>` : ''}</button>`;
   }
   html += '</div>';
   // What's in this month
@@ -214,7 +225,7 @@ $('#year-view').addEventListener('click', (e) => {
   const b = e.target.closest('[data-month]'); if (!b) return;
   ui.month = +b.dataset.month; ui.view = 'month'; saveUI(); renderCalendar(); $('#month-view').scrollIntoView({ block: 'nearest' });
 });
-$$('[data-view]').forEach((b) => b.addEventListener('click', () => { ui.view = b.dataset.view; if (ui.view === 'year') setSel(null); saveUI(); renderCalendar(); }));
+$$('[data-view]').forEach((b) => b.addEventListener('click', () => { ui.view = b.dataset.view; if (ui.view === 'year') setSel(null); saveUI(); renderCalendar(); if (ui.view === 'year') focusCurrentMonth(); }));
 $('#month-view').addEventListener('click', (e) => {
   const nav = e.target.closest('[data-mnav]');
   if (nav) {
@@ -306,11 +317,16 @@ function renderIdeas() {
     : `Dias de férias que juntam um feriado a um fim de semana, primeiro os que rendem mais. Conta os fins de semana, os feriados${data.settings.municipality && data.settings.municipalOff ? ` (incluindo o de ${data.settings.municipality})` : ''} e as férias que já marcou ou planeou${ui.year === thisYear() ? '; os dias que já passaram ficam de fora' : ''}.`;
   $('#ideas-list').innerHTML = best.length ? best.map((b) => ideaRow(b, c)).join('') : (past ? '' : '<li class="hint" style="padding:8px 0">Já não há pontes este ano com até 4 dias de férias.</li>');
   const n = Math.max(1, Math.min(60, +ui.n || 5));
-  $('#n-days').value = n;
+  if (document.activeElement !== $('#n-days')) $('#n-days').value = n;
+  $('#longest-list').style.opacity = '';
   const longest = past ? [] : C.longestBreaks(ui.year, n, data.settings, data.leave, { today: t, limit: 3 });
   $('#longest-list').innerHTML = longest.length ? longest.map((b) => ideaRow(b, c)).join('') : '<li class="hint" style="padding:8px 0">Nada encontrado com esse número de dias.</li>';
 }
-$('#n-days').addEventListener('input', (e) => { const v = Math.floor(+e.target.value); if (v >= 1 && v <= 60) { ui.n = v; saveUI(); renderIdeas(); } });
+$('#n-days').addEventListener('input', (e) => {
+  const raw = +e.target.value, v = Math.floor(raw);
+  if (e.target.value !== '' && Number.isFinite(raw) && v >= 1 && v <= 60 && v === raw) { fieldErr(e.target, $('#n-err'), ''); ui.n = v; saveUI(); renderIdeas(); }
+  else { fieldErr(e.target, $('#n-err'), 'Indique um número inteiro de dias entre 1 e 60.'); $('#longest-list').style.opacity = '.4'; }
+});
 $('#view-ideas').addEventListener('click', (e) => {
   const p = e.target.closest('[data-plan]');
   if (p) {
@@ -362,8 +378,12 @@ function renderLeave() {
   }).join('');
 }
 function yearField(key, el) {
+  const err = $(`#${el.id}-err`), [lo, hi] = key === 'allowance' ? [0, 99] : [-99, 99];
+  el.addEventListener('input', () => fieldErr(el, err, ''));
   el.addEventListener('change', () => {
     const v = el.value.trim();
+    if (v !== '' && (!Number.isFinite(+v) || +v < lo || +v > hi)) { fieldErr(el, err, `Indique um valor entre ${lo} e ${hi}, ou deixe vazio.`); return; }
+    fieldErr(el, err, '');
     commit(`${key === 'allowance' ? 'Dias de férias' : 'Dias transitados'} de ${ui.year} guardados`, () => {
       const y = data.years[ui.year] = { ...(data.years[ui.year] || {}) };
       if (v === '' || !Number.isFinite(+v)) delete y[key]; else y[key] = Math.round(+v * 2) / 2;
@@ -391,7 +411,14 @@ $('#ics-btn').addEventListener('click', () => {
 $('#mun-list').innerHTML = C.ALL_MUNICIPALITY_NAMES.map((n) => `<option value="${esc(n)}"></option>`).join('');
 $('#s-custom-d').innerHTML = '<option value="">Data habitual</option>' + Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('');
 $('#s-custom-m').innerHTML = '<option value="">Mês</option>' + C.MONTHS.map((m, i) => `<option value="${i + 1}">${C.cap(m)}</option>`).join('');
-const matchMun = (v) => { const s = v.trim().toLowerCase(); return C.ALL_MUNICIPALITY_NAMES.find((n) => n.toLowerCase() === s) || null; };
+const plain = (x) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
+const matchMun = (v) => { const s = plain(v); return C.ALL_MUNICIPALITY_NAMES.find((n) => plain(n) === s) || null; };
+/* Inline field errors: text under the field, tied to it with aria-describedby / aria-invalid. */
+function fieldErr(input, errEl, msg) {
+  errEl.textContent = msg || '';
+  if (msg) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid');
+}
+const MUN_ERR = 'Escolha um concelho da lista: comece a escrever e toque numa sugestão.';
 
 function renderSettings() {
   const s = data.settings;
@@ -413,14 +440,17 @@ function renderSettings() {
   renderGcal();
   renderDrive();
 }
-function setMunicipality(v, input) {
+function setMunicipality(v, input, errEl) {
   const name = v.trim() ? matchMun(v) : '';
-  if (name === null) { toast('Escolha um concelho da lista'); input.value = data.settings.municipality; return false; }
+  if (name === null) { fieldErr(input, errEl, MUN_ERR); return false; } // keep what was typed
+  fieldErr(input, errEl, '');
+  if (name) input.value = name;
   if (name === data.settings.municipality) return true;
   commit(name ? `Concelho: ${name}` : 'Concelho removido', () => { data.settings.municipality = name; data.settings.customMunicipal = null; });
   return true;
 }
-$('#s-mun').addEventListener('change', (e) => setMunicipality(e.target.value, e.target));
+$('#s-mun').addEventListener('change', (e) => setMunicipality(e.target.value, e.target, $('#s-mun-err')));
+$('#s-mun').addEventListener('input', (e) => fieldErr(e.target, $('#s-mun-err'), ''));
 function setCustom() {
   const d = +$('#s-custom-d').value, m = +$('#s-custom-m').value;
   if (!d && !m) { if (data.settings.customMunicipal) commit('Voltou à data habitual do feriado municipal', () => { data.settings.customMunicipal = null; }); return; }
@@ -436,11 +466,14 @@ $('#s-carn').addEventListener('change', (e) => commit(e.target.checked ? 'O Carn
 $('#s-half').addEventListener('change', (e) => commit(null, () => { data.settings.halfDays = e.target.checked; }));
 $('#s-allow').addEventListener('change', (e) => {
   const v = +e.target.value;
-  if (!Number.isFinite(v) || v < 0 || v > 99) { e.target.value = data.settings.allowance; return; }
+  if (e.target.value.trim() === '' || !Number.isFinite(v) || v < 0 || v > 99) { fieldErr(e.target, $('#s-allow-err'), 'Indique entre 0 e 99 dias (meios dias contam).'); return; }
+  fieldErr(e.target, $('#s-allow-err'), '');
   commit(`Dias de férias por ano: ${C.fmtNum(v)}`, () => { data.settings.allowance = Math.round(v * 2) / 2; });
 });
-$('#setup-save').addEventListener('click', () => { if (setMunicipality($('#setup-mun').value, $('#setup-mun'))) { ui.setupDone = true; saveUI(); render(); } });
-$('#setup-mun').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#setup-save').click(); });
+$('#setup-save').addEventListener('click', () => { if (setMunicipality($('#setup-mun').value, $('#setup-mun'), $('#setup-err'))) { ui.setupDone = true; saveUI(); render(); } });
+$('#setup-mun').addEventListener('input', (e) => { $('#setup-save').disabled = !matchMun(e.target.value); fieldErr(e.target, $('#setup-err'), ''); });
+$('#setup-mun').addEventListener('blur', (e) => { if (e.target.value.trim() && !matchMun(e.target.value)) fieldErr(e.target, $('#setup-err'), MUN_ERR); });
+$('#setup-mun').addEventListener('keydown', (e) => { if (e.key !== 'Enter') return; if (matchMun(e.target.value)) $('#setup-save').click(); else fieldErr(e.target, $('#setup-err'), e.target.value.trim() ? MUN_ERR : 'Escreva o nome do seu concelho.'); });
 $('#setup-skip').addEventListener('click', () => { ui.setupDone = true; saveUI(); render(); });
 
 /* Backup */
@@ -647,6 +680,7 @@ function registerSync() {
 paintThemeBtn();
 setTab(location.hash.slice(1) || 'calendar', true);
 render();
+focusCurrentMonth();
 registerSync();
 addEventListener('online', () => { renderGcal(); if (data.settings.gcal.on) syncCal(); });
 addEventListener('offline', () => renderGcal());
